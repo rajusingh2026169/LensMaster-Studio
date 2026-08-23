@@ -449,7 +449,7 @@ export const dbExpenses = {
   subscribe: (callback: (expenses: Expense[]) => void, onError?: (err: Error) => void) => {
     const studioId = getStudioIdOrThrow();
     const colRef = collection(db, 'studios', studioId, 'expenses');
-    const q = query(colRef, orderBy('date', 'desc'));
+    const q = query(colRef, orderBy('createdAt', 'desc'));
 
     return onSnapshot(
       q,
@@ -457,7 +457,21 @@ export const dbExpenses = {
         const expenses: Expense[] = [];
         snapshot.forEach((doc) => {
           if (doc.id === '_init') return;
-          expenses.push({ id: doc.id, ...doc.data() } as Expense);
+          const data = doc.data() as Expense;
+          expenses.push({ 
+            id: doc.id, 
+            ...data,
+            // Fallback backward compatibility for date fields
+            date: data.expenseDate || data.date || new Date().toISOString().split('T')[0],
+            expenseDate: data.expenseDate || data.date || new Date().toISOString().split('T')[0],
+            expenseName: data.expenseName || (data.description ? data.description.split('\n')[0] : 'Expense'),
+          } as Expense);
+        });
+        // Sort by date/createdAt desc
+        expenses.sort((a, b) => {
+          const dateA = new Date(a.expenseDate || a.date || a.createdAt).getTime();
+          const dateB = new Date(b.expenseDate || b.date || b.createdAt).getTime();
+          return dateB - dateA;
         });
         callback(expenses);
       },
@@ -468,14 +482,49 @@ export const dbExpenses = {
     );
   },
 
-  add: async (expense: Omit<Expense, 'id' | 'createdAt'>): Promise<string> => {
+  getNextExpenseId: async (): Promise<string> => {
+    const studioId = getStudioIdOrThrow();
+    const colRef = collection(db, 'studios', studioId, 'expenses');
+    try {
+      const snap = await getDocs(colRef);
+      let maxNum = 0;
+      snap.forEach((d) => {
+        if (d.id === '_init') return;
+        const data = d.data();
+        const customId = data.expenseId;
+        if (customId && typeof customId === 'string' && customId.startsWith('EXP-')) {
+          const num = parseInt(customId.replace('EXP-', ''), 10);
+          if (!isNaN(num) && num > maxNum) {
+            maxNum = num;
+          }
+        }
+      });
+      return `EXP-${String(maxNum + 1).padStart(6, '0')}`;
+    } catch (e) {
+      console.warn('Error calculating next expense ID, using fallback:', e);
+      return `EXP-${String(Date.now()).slice(-6)}`;
+    }
+  },
+
+  add: async (expense: Omit<Expense, 'id' | 'createdAt'> & { expenseId?: string }): Promise<string> => {
     const studioId = getStudioIdOrThrow();
     const colRef = collection(db, 'studios', studioId, 'expenses');
     const newDocRef = doc(colRef);
+    const nowStr = new Date().toISOString();
+
+    let finalExpenseId = expense.expenseId;
+    if (!finalExpenseId) {
+      finalExpenseId = await dbExpenses.getNextExpenseId();
+    }
+
     const fullExpense: Expense = {
       ...expense,
       id: newDocRef.id,
-      createdAt: new Date().toISOString(),
+      expenseId: finalExpenseId,
+      date: expense.expenseDate || expense.date || nowStr.split('T')[0],
+      expenseDate: expense.expenseDate || expense.date || nowStr.split('T')[0],
+      createdAt: nowStr,
+      updatedAt: nowStr,
     };
 
     try {
@@ -491,12 +540,16 @@ export const dbExpenses = {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'expenses', id);
     try {
-      await updateDoc(docRef, cleanUndefined({ ...expense }));
+      await updateDoc(docRef, cleanUndefined({ 
+        ...expense,
+        updatedAt: new Date().toISOString(),
+      }));
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/expenses/${id}`);
       throw error;
     }
   },
+
   delete: async (id: string): Promise<void> => {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'expenses', id);
@@ -525,7 +578,23 @@ export const dbInventory = {
         const inventory: InventoryItem[] = [];
         snapshot.forEach((doc) => {
           if (doc.id === '_init') return;
-          inventory.push({ id: doc.id, ...doc.data() } as InventoryItem);
+          const data = doc.data() as InventoryItem;
+          const currentStock = typeof data.currentStock === 'number' ? data.currentStock : (data.quantity || 0);
+          const minThreshold = typeof data.minStockAlert === 'number' ? data.minStockAlert : (data.minThreshold ?? 5);
+          const purchasePrice = typeof data.purchasePrice === 'number' ? data.purchasePrice : (data.rate || 0);
+          
+          inventory.push({ 
+            id: doc.id, 
+            ...data,
+            itemName: data.itemName || data.materialName || 'Item',
+            materialName: data.materialName || data.itemName || 'Item',
+            quantity: currentStock,
+            currentStock: currentStock,
+            minThreshold: minThreshold,
+            minStockAlert: minThreshold,
+            purchasePrice: purchasePrice,
+            rate: purchasePrice,
+          } as InventoryItem);
         });
         callback(inventory);
       },
@@ -536,14 +605,59 @@ export const dbInventory = {
     );
   },
 
-  add: async (item: Omit<InventoryItem, 'id' | 'updatedAt'>): Promise<string> => {
+  getNextItemId: async (): Promise<string> => {
+    const studioId = getStudioIdOrThrow();
+    const colRef = collection(db, 'studios', studioId, 'inventory');
+    try {
+      const snap = await getDocs(colRef);
+      let maxNum = 0;
+      snap.forEach((d) => {
+        if (d.id === '_init') return;
+        const data = d.data();
+        const customId = data.itemId;
+        if (customId && typeof customId === 'string' && customId.startsWith('INV-')) {
+          const num = parseInt(customId.replace('INV-', ''), 10);
+          if (!isNaN(num) && num > maxNum) {
+            maxNum = num;
+          }
+        }
+      });
+      return `INV-${String(maxNum + 1).padStart(6, '0')}`;
+    } catch (e) {
+      console.warn('Error calculating next inventory item ID, using fallback:', e);
+      return `INV-${String(Date.now()).slice(-6)}`;
+    }
+  },
+
+  add: async (item: Omit<InventoryItem, 'id' | 'updatedAt'> & { itemId?: string }): Promise<string> => {
     const studioId = getStudioIdOrThrow();
     const colRef = collection(db, 'studios', studioId, 'inventory');
     const newDocRef = doc(colRef);
+    const nowStr = new Date().toISOString();
+
+    let finalItemId = item.itemId;
+    if (!finalItemId) {
+      finalItemId = await dbInventory.getNextItemId();
+    }
+
+    const currentQty = typeof item.currentStock === 'number' ? item.currentStock : (item.quantity || 0);
+    const minAlert = typeof item.minStockAlert === 'number' ? item.minStockAlert : (item.minThreshold ?? 5);
+    const pPrice = typeof item.purchasePrice === 'number' ? item.purchasePrice : (item.rate || 0);
+
     const fullItem: InventoryItem = {
       ...item,
       id: newDocRef.id,
-      updatedAt: new Date().toISOString(),
+      itemId: finalItemId,
+      itemName: item.itemName || item.materialName || 'Material',
+      materialName: item.materialName || item.itemName || 'Material',
+      quantity: currentQty,
+      currentStock: currentQty,
+      minThreshold: minAlert,
+      minStockAlert: minAlert,
+      purchasePrice: pPrice,
+      rate: pPrice,
+      createdAt: nowStr,
+      updatedAt: nowStr,
     };
 
     try {
@@ -558,15 +672,76 @@ export const dbInventory = {
   update: async (id: string, item: Partial<InventoryItem>): Promise<void> => {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'inventory', id);
+    
+    const updates: Partial<InventoryItem> = {
+      ...item,
+      updatedAt: new Date().toISOString(),
+    };
+    if (typeof item.currentStock === 'number') updates.quantity = item.currentStock;
+    if (typeof item.quantity === 'number') updates.currentStock = item.quantity;
+    if (typeof item.minStockAlert === 'number') updates.minThreshold = item.minStockAlert;
+    if (typeof item.minThreshold === 'number') updates.minStockAlert = item.minThreshold;
+    if (typeof item.purchasePrice === 'number') updates.rate = item.purchasePrice;
+    if (typeof item.rate === 'number') updates.purchasePrice = item.rate;
+    if (item.materialName) updates.itemName = item.materialName;
+    if (item.itemName) updates.materialName = item.itemName;
+
     try {
-      await updateDoc(docRef, cleanUndefined({
-        ...item,
-        updatedAt: new Date().toISOString(),
-      }));
+      await updateDoc(docRef, cleanUndefined(updates));
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/inventory/${id}`);
       throw error;
     }
+  },
+
+  stockIn: async (id: string, addQuantity: number, reason: string = 'Purchase / Restock'): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'inventory', id);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) throw new Error('Inventory item not found');
+    const existing = snap.data() as InventoryItem;
+    const currentQty = existing.quantity || existing.currentStock || 0;
+    const newQty = currentQty + addQuantity;
+    const history = existing.stockHistory || [];
+    history.push({
+      id: `sm-${Date.now()}`,
+      type: 'stock_in',
+      quantity: addQuantity,
+      date: new Date().toISOString(),
+      reason,
+    });
+
+    await updateDoc(docRef, cleanUndefined({
+      quantity: newQty,
+      currentStock: newQty,
+      stockHistory: history,
+      updatedAt: new Date().toISOString(),
+    }));
+  },
+
+  stockOut: async (id: string, removeQuantity: number, reason: string = 'Used for Order / Production'): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'inventory', id);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) throw new Error('Inventory item not found');
+    const existing = snap.data() as InventoryItem;
+    const currentQty = existing.quantity || existing.currentStock || 0;
+    const newQty = Math.max(0, currentQty - removeQuantity);
+    const history = existing.stockHistory || [];
+    history.push({
+      id: `sm-${Date.now()}`,
+      type: 'stock_out',
+      quantity: removeQuantity,
+      date: new Date().toISOString(),
+      reason,
+    });
+
+    await updateDoc(docRef, cleanUndefined({
+      quantity: newQty,
+      currentStock: newQty,
+      stockHistory: history,
+      updatedAt: new Date().toISOString(),
+    }));
   },
 
   delete: async (id: string): Promise<void> => {

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Search, 
@@ -22,18 +22,23 @@ import {
   ShoppingBag,
   ExternalLink,
   Users,
+  UserCheck,
   ChevronRight
 } from 'lucide-react';
-import { Customer, Booking, WorkOrder, Invoice } from '../types';
+import { Customer, Booking, WorkOrder, Invoice, Employee, Team } from '../types';
 import { dbCustomers } from '../services/dbService';
 import { useToast } from './Toast';
+import TeamsAndEmployees from './TeamsAndEmployees';
 
 interface CustomersProps {
   customers: Customer[];
   bookings?: Booking[];
   orders?: WorkOrder[];
   invoices?: Invoice[];
+  employees?: Employee[];
+  teams?: Team[];
   studioProfile?: any;
+  activeSubSection?: string;
   onBookForCustomer: (customer: Customer) => void;
 }
 
@@ -42,10 +47,27 @@ export default function Customers({
   bookings = [], 
   orders = [], 
   invoices = [], 
+  employees = [],
+  teams = [],
   studioProfile,
+  activeSubSection,
   onBookForCustomer 
 }: CustomersProps) {
   const { showSuccess, showError } = useToast();
+
+  // Sub-Tab State: 'customers' or 'teams'
+  const [currentTab, setCurrentTab] = useState<'customers' | 'teams'>(() => {
+    if (activeSubSection === 'teams') return 'teams';
+    return 'customers';
+  });
+
+  useEffect(() => {
+    if (activeSubSection === 'teams') {
+      setCurrentTab('teams');
+    } else if (activeSubSection === 'customer_list' || activeSubSection === 'overview' || activeSubSection === 'customers') {
+      setCurrentTab('customers');
+    }
+  }, [activeSubSection]);
 
   // Search and Filter
   const [searchQuery, setSearchQuery] = useState('');
@@ -297,25 +319,74 @@ export default function Customers({
 
   return (
     <div className="space-y-6" id="customers-module">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-900 font-sans" id="customers-title">
-            Customers
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 font-medium">
-            Manage your customer database, order histories, contact information and create orders directly.
-          </p>
+      {/* Page Header & Module Sub-Tabs */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 font-sans" id="customers-title">
+              {currentTab === 'teams' ? 'Teams & Staff Management' : 'Customers Directory'}
+            </h1>
+            <p className="mt-1 text-xs text-slate-500 font-medium">
+              {currentTab === 'teams'
+                ? 'Organize field crews, photographers, drone pilots, video editors, and assign team rosters.'
+                : 'Manage your customer database, order histories, contact information and create orders directly.'}
+            </p>
+          </div>
+          {currentTab === 'customers' && (
+            <button
+              onClick={handleOpenCreate}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition-all duration-150 shrink-0"
+              id="btn-add-customer"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              Add Customer
+            </button>
+          )}
         </div>
-        <button
-          onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all duration-150"
-          id="btn-add-customer"
-        >
-          <Plus className="h-4 w-4 stroke-[2.5]" />
-          Add Customer
-        </button>
+
+        {/* Sub-Tab Navigation Switcher */}
+        <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/60 max-w-full overflow-x-auto">
+            <button
+              id="tab-btn-customers-list"
+              onClick={() => setCurrentTab('customers')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                currentTab === 'customers'
+                  ? 'bg-white text-blue-950 shadow-xs ring-1 ring-slate-950/5'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <Users className={`h-4 w-4 ${currentTab === 'customers' ? 'text-blue-600' : 'text-slate-400'}`} />
+              <span>All Customers ({customers.length})</span>
+            </button>
+
+            <button
+              id="tab-btn-customers-teams"
+              onClick={() => setCurrentTab('teams')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                currentTab === 'teams'
+                  ? 'bg-white text-indigo-950 shadow-xs ring-1 ring-slate-950/5'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <UserCheck className={`h-4 w-4 ${currentTab === 'teams' ? 'text-indigo-600' : 'text-slate-400'}`} />
+              <span>Teams & Staff ({teams.length} Teams · {employees.length} Staff)</span>
+            </button>
+          </div>
+
+          <div className="text-xs text-slate-400 font-medium hidden sm:block">
+            {currentTab === 'customers' ? '👥 Customer Directory & CRM' : '🧑‍💼 Photographers, Editors & Crews'}
+          </div>
+        </div>
       </div>
+
+      {currentTab === 'teams' ? (
+        <TeamsAndEmployees
+          employees={employees}
+          teams={teams}
+        />
+      ) : (
+        <>
 
       {/* Summary Stat Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -598,6 +669,8 @@ export default function Customers({
             </table>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* ========================================================================= */}

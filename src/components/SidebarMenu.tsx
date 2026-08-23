@@ -170,21 +170,34 @@ export default function SidebarMenu({
       label: 'Customers',
       icon: Users,
       badge: customersCount > 0 ? `${customersCount}` : null,
-      subItems: []
+      subItems: [
+        { id: 'customer_list', label: 'All Customers', icon: Users },
+        { id: 'teams', label: 'Teams & Staff', icon: UserCheck },
+      ]
     },
     {
       id: 'orders',
       label: 'Orders',
       icon: Briefcase,
-      badge: ordersCount > 0 ? `${ordersCount}` : null,
-      subItems: []
+      badge: (ordersCount + invoicesCount) > 0 ? `${ordersCount + invoicesCount}` : null,
+      subItems: [
+        { id: 'order_list', label: 'All Orders', icon: Briefcase },
+        { id: 'invoices', label: 'Invoices & Billing', icon: Receipt },
+        { id: 'work_order', label: 'Work Orders', icon: FileText },
+        { id: 'team_assignment', label: 'Team Assignment', icon: Users },
+        { id: 'event_schedule', label: 'Event Schedule', icon: Calendar },
+        { id: 'delivery_status', label: 'Delivery Status', icon: CheckCircle2 },
+      ]
     },
     {
-      id: 'invoice',
-      label: 'Invoices',
-      icon: Receipt,
-      badge: invoicesCount > 0 ? `${invoicesCount}` : null,
-      subItems: []
+      id: 'inventory_expenses',
+      label: 'Inventory & Expense',
+      icon: Package,
+      badge: null,
+      subItems: [
+        { id: 'inventory_tab', label: 'Inventory / Stock', icon: Package },
+        { id: 'expenses_tab', label: 'Expense & Bills', icon: DollarSign },
+      ]
     },
     {
       id: 'reports',
@@ -278,7 +291,11 @@ export default function SidebarMenu({
           <nav className="flex-1 overflow-y-auto overflow-x-hidden p-2.5 space-y-1 custom-scrollbar max-h-[calc(100vh-100px)]">
             {menuStructure.map((moduleItem) => {
               const Icon = moduleItem.icon;
-              const isParentActive = currentTab === moduleItem.id;
+              const isParentActive = 
+                currentTab === moduleItem.id ||
+                (moduleItem.id === 'orders' && (currentTab === 'orders' || currentTab === 'invoice' || currentTab === 'invoices' || currentTab === 'work_orders')) ||
+                (moduleItem.id === 'inventory_expenses' && (currentTab === 'inventory' || currentTab === 'expenses' || currentTab === 'expense' || currentTab === 'inventory_expenses')) ||
+                (moduleItem.id === 'customers' && (currentTab === 'customers' || currentTab === 'teams'));
               const isExpanded = expandedMenus[moduleItem.id];
 
               return (

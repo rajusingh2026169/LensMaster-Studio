@@ -82,11 +82,38 @@ export default function Dashboard({
   }, [bookings]);
 
   const lowStockAlerts = useMemo(() => {
-    return inventory.filter(item => item.quantity <= item.minThreshold).length;
+    return inventory.filter(item => {
+      const stock = typeof item.currentStock === 'number' ? item.currentStock : (item.quantity || 0);
+      const minAlert = typeof item.minStockAlert === 'number' ? item.minStockAlert : (item.minThreshold ?? 5);
+      return stock <= minAlert;
+    }).length;
   }, [inventory]);
 
   const totalExp = useMemo(() => {
-    return expenses.reduce((sum, exp) => sum + exp.amount, 0);
+    return expenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
+  }, [expenses]);
+
+  const thisMonthExpenses = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const currentMonth = new Date().getMonth();
+    return expenses.reduce((sum, exp) => {
+      const d = new Date(exp.expenseDate || exp.date || exp.createdAt);
+      if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) {
+        return sum + (Number(exp.amount) || 0);
+      }
+      return sum;
+    }, 0);
+  }, [expenses]);
+
+  const todayExpenses = useMemo(() => {
+    const today = new Date().toISOString().split('T')[0];
+    return expenses.reduce((sum, exp) => {
+      const dStr = (exp.expenseDate || exp.date || '').split('T')[0];
+      if (dStr === today) {
+        return sum + (Number(exp.amount) || 0);
+      }
+      return sum;
+    }, 0);
   }, [expenses]);
 
   // 2. Data for Charts
@@ -193,32 +220,32 @@ export default function Dashboard({
       </div>
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5" id="kpi-grid">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4" id="kpi-grid">
         {/* Total Service Group - Orange */}
         <div
           onClick={() => setActiveTab('service_groups')}
-          className="bg-[#ff9800] text-white rounded p-5 shadow-xs cursor-pointer hover:opacity-95 transition-opacity"
+          className="bg-[#ff9800] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
         >
-          <p className="text-sm font-medium text-white/95">Total Service Group</p>
-          <h3 className="text-3xl font-extrabold mt-1 tracking-tight">2</h3>
+          <p className="text-xs font-semibold text-white/90">Service Groups</p>
+          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">2</h3>
         </div>
 
         {/* Total Service - Red */}
         <div
           onClick={() => setActiveTab('services')}
-          className="bg-[#ff4b4b] text-white rounded p-5 shadow-xs cursor-pointer hover:opacity-95 transition-opacity"
+          className="bg-[#ff4b4b] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
         >
-          <p className="text-sm font-medium text-white/95">Total Service</p>
-          <h3 className="text-3xl font-extrabold mt-1 tracking-tight">8</h3>
+          <p className="text-xs font-semibold text-white/90">Services</p>
+          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">8</h3>
         </div>
 
         {/* Total Orders - Emerald Green */}
         <div
           onClick={() => setActiveTab('orders')}
-          className="bg-[#00a65a] text-white rounded p-5 shadow-xs cursor-pointer hover:opacity-95 transition-opacity"
+          className="bg-[#00a65a] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
         >
-          <p className="text-sm font-medium text-white/95">Total Orders</p>
-          <h3 className="text-3xl font-extrabold mt-1 tracking-tight">
+          <p className="text-xs font-semibold text-white/90">Total Orders</p>
+          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
             {bookings.length > 0 ? bookings.length : 6}
           </h3>
         </div>
@@ -226,10 +253,10 @@ export default function Dashboard({
         {/* Total Inquiry - Royal Blue */}
         <div
           onClick={() => setActiveTab('enquiry')}
-          className="bg-[#2196f3] text-white rounded p-5 shadow-xs cursor-pointer hover:opacity-95 transition-opacity"
+          className="bg-[#2196f3] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
         >
-          <p className="text-sm font-medium text-white/95">Total Inquiry</p>
-          <h3 className="text-3xl font-extrabold mt-1 tracking-tight">
+          <p className="text-xs font-semibold text-white/90">Total Inquiry</p>
+          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
             {inquiries.length > 0 ? inquiries.length : 2}
           </h3>
         </div>
@@ -237,12 +264,97 @@ export default function Dashboard({
         {/* Total Quotations - Indigo / Purple */}
         <div
           onClick={() => setActiveTab('quotations')}
-          className="bg-[#6366f1] text-white rounded p-5 shadow-xs cursor-pointer hover:opacity-95 transition-opacity"
+          className="bg-[#6366f1] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
         >
-          <p className="text-sm font-medium text-white/95">Total Quotations</p>
-          <h3 className="text-3xl font-extrabold mt-1 tracking-tight">
+          <p className="text-xs font-semibold text-white/90">Quotations</p>
+          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
             {quotations.length > 0 ? quotations.length : 0}
           </h3>
+        </div>
+
+        {/* Total Inventory Items - Amber */}
+        <div
+          onClick={() => setActiveTab('inventory')}
+          className="bg-amber-600 text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
+        >
+          <p className="text-xs font-semibold text-white/90 flex items-center gap-1">
+            📦 Total Inventory
+          </p>
+          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
+            {inventory.length}
+          </h3>
+        </div>
+
+        {/* This Month Expenses - Rose */}
+        <div
+          onClick={() => setActiveTab('expenses')}
+          className="bg-rose-600 text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
+        >
+          <p className="text-xs font-semibold text-white/90 flex items-center gap-1">
+            💸 Month Expense
+          </p>
+          <h3 className="text-2xl font-extrabold mt-1 tracking-tight truncate">
+            ₹{thisMonthExpenses.toLocaleString('en-IN')}
+          </h3>
+        </div>
+      </div>
+
+      {/* Operational Highlights: Low Stock Alert & Today's Expense Banner */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Low Stock Alert Box */}
+        <div
+          onClick={() => setActiveTab('inventory')}
+          className="bg-white rounded-xl border border-amber-200 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-amber-300 hover:bg-amber-50/40 transition"
+        >
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold shrink-0">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">Low Stock Alert</h4>
+                {lowStockAlerts > 0 ? (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                    {lowStockAlerts} items low
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    Stock Healthy
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {lowStockAlerts > 0
+                  ? 'Raw materials or blanks are below minimum reorder thresholds. Click to restock.'
+                  : 'All materials and store inventories are well-stocked.'}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+        </div>
+
+        {/* Today's Expense Box */}
+        <div
+          onClick={() => setActiveTab('expenses')}
+          className="bg-white rounded-xl border border-rose-200 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-rose-300 hover:bg-rose-50/40 transition"
+        >
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold shrink-0">
+              <DollarSign className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">Today's Expense</h4>
+                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold font-mono">
+                  ₹{todayExpenses.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Daily operational spending, bills & supplier settlements. Click to view or add.
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
         </div>
       </div>
 

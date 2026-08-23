@@ -225,25 +225,98 @@ export interface Invoice {
   updatedAt?: string;
 }
 
-export type ExpenseCategory = 'rent' | 'electricity' | 'materials' | 'labor' | 'misc';
+export type ExpenseCategory = 
+  | 'Electricity Bill'
+  | 'Rent'
+  | 'Internet Bill'
+  | 'Salary'
+  | 'Camera Equipment'
+  | 'Printing Material'
+  | 'Fuel'
+  | 'Travel'
+  | 'Marketing'
+  | 'Maintenance'
+  | 'Office Expense'
+  | 'Other'
+  | 'rent' 
+  | 'electricity' 
+  | 'materials' 
+  | 'labor' 
+  | 'misc'
+  | string;
 
 export interface Expense {
   id: string;
+  expenseId?: string; // Auto-generated ID e.g. EXP-000001
   category: ExpenseCategory;
-  description?: string;
+  expenseName?: string; // Expense Name
+  vendorSupplier?: string; // Vendor / Supplier Name
   amount: number;
   date: string; // YYYY-MM-DD
+  expenseDate?: string; // YYYY-MM-DD
+  gstAmount?: number; // GST (Optional)
+  gstRate?: number; // e.g. 5, 12, 18, 28
+  gstNumber?: string; // Vendor GSTIN
+  paymentMode?: 'Cash' | 'UPI' | 'Bank Transfer' | 'Card' | 'Cheque' | 'Net Banking' | string;
+  description?: string;
+  billUrl?: string; // Base64 or uploaded URL of Image/PDF
+  billName?: string;
+  billType?: string;
   createdAt: string; // ISO String
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export type InventoryCategory = 
+  | 'Album Sheet'
+  | 'Photo Paper'
+  | 'Frame'
+  | 'Camera Battery'
+  | 'Memory Card'
+  | 'Pen Drive'
+  | 'Flex Roll'
+  | 'Vinyl Roll'
+  | 'Ink'
+  | 'Sticker Paper'
+  | 'Mug Blank'
+  | 'T-Shirt Blank'
+  | 'Wedding Card Paper'
+  | 'Xerox Paper'
+  | 'Spiral Binding Material'
+  | string;
+
+export interface StockMovement {
+  id: string;
+  type: 'stock_in' | 'stock_out' | 'adjustment';
+  quantity: number;
+  date: string; // ISO String
+  reason?: string;
+  referenceNumber?: string;
+  updatedBy?: string;
 }
 
 export interface InventoryItem {
   id: string;
-  itemName: string;
-  quantity: number;
-  minThreshold: number;
-  unit: string; // e.g. rolls, sheets, cartridges, boxes
-  rate?: number; // rate or unit cost of the item
+  itemId?: string; // Auto-generated ID e.g. INV-000001
+  categoryGroup?: 'Photography Materials' | 'Printing Press Materials' | 'General Supplies' | string;
+  category?: InventoryCategory;
+  itemName: string; // Material Name
+  materialName?: string; // Alias
+  quantity: number; // Current Stock
+  currentStock?: number; // Alias
+  minThreshold: number; // Minimum Stock Alert
+  minStockAlert?: number; // Alias
+  unit: string; // e.g. Pcs, Box, Roll, Packet, Liter, Sheet, Meter, etc.
+  purchasePrice?: number; // Purchase Price
+  sellingPrice?: number; // Selling Price (Optional)
+  rate?: number; // Backward compatibility
+  supplierName?: string; // Supplier / Vendor
+  storageLocation?: string; // Storage Rack / Bin / Shelf
+  description?: string;
+  stockHistory?: StockMovement[];
+  createdAt?: string; // ISO String
   updatedAt: string; // ISO String
+  updatedBy?: string;
 }
 
 export type InquirySource = 'walk_in' | 'phone' | 'whatsapp' | 'facebook' | 'instagram' | 'website' | 'reference' | 'Walk-in' | 'WhatsApp' | 'Facebook' | 'Instagram' | 'Website' | 'Reference';

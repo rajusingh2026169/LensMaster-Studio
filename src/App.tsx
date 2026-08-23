@@ -66,6 +66,8 @@ import Customers from './components/Customers';
 import Bookings from './components/Bookings';
 import Invoices from './components/Invoices';
 import Expenses from './components/Expenses';
+import Inventory from './components/Inventory';
+import InventoryAndExpenses from './components/InventoryAndExpenses';
 import AuthScreen from './components/AuthScreen';
 import BusinessSettings from './components/BusinessSettings';
 import AdminDashboard from './components/AdminDashboard';
@@ -1211,8 +1213,8 @@ export default function App() {
               )
             )}
 
-            {/* 5. ORDERS MODULE */}
-            {activeTab === 'orders' && (
+            {/* 5. ORDERS MODULE (with integrated Invoices & Production) */}
+            {(activeTab === 'orders' || activeTab === 'invoice' || activeTab === 'invoices') && (
               <OrdersSuite
                 bookings={bookings}
                 orders={orders}
@@ -1220,9 +1222,11 @@ export default function App() {
                 teams={teams}
                 employees={employees}
                 invoices={invoices}
+                preselectedBooking={preselectedBooking}
+                clearPreselectedBooking={() => setPreselectedBooking(null)}
                 studioProfile={studioProfile}
                 studioSettings={studioSettings}
-                activeSubSection={activeSubSection}
+                activeSubSection={activeTab === 'invoice' || activeTab === 'invoices' ? 'invoices' : activeSubSection}
                 onNewBooking={() => {
                   setPreselectedCustomer(null);
                   setActiveTab('bookings');
@@ -1230,19 +1234,6 @@ export default function App() {
                 onOpenWorkOrder={(wo) => {
                   setActiveTab('work_orders');
                 }}
-              />
-            )}
-
-            {/* 6. INVOICE MODULE */}
-            {(activeTab === 'invoice' || activeTab === 'invoices') && (
-              <Invoices
-                invoices={invoices}
-                bookings={bookings}
-                customers={customers}
-                preselectedBooking={preselectedBooking}
-                clearPreselectedBooking={() => setPreselectedBooking(null)}
-                studioProfile={studioProfile}
-                studioSettings={studioSettings}
               />
             )}
 
@@ -1278,12 +1269,14 @@ export default function App() {
               />
             )}
 
-            {/* INVENTORY MODULE */}
-            {activeTab === 'inventory' && (
-              <Expenses
-                expenses={expenses}
+            {/* COMBINED INVENTORY & EXPENSE MODULE */}
+            {(activeTab === 'inventory_expenses' || activeTab === 'inventory' || activeTab === 'expenses' || activeTab === 'expense') && (
+              <InventoryAndExpenses
                 inventory={inventory}
-                initialSubTab="stock"
+                expenses={expenses}
+                studioProfile={studioProfile}
+                initialSubTab={activeTab === 'expenses' || activeTab === 'expense' ? 'expenses' : 'inventory'}
+                activeSubSection={activeSubSection}
               />
             )}
 
@@ -1328,13 +1321,16 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'customers' && (
+            {(activeTab === 'customers' || activeTab === 'teams') && (
               <Customers
                 customers={customers}
                 bookings={bookings}
                 orders={orders}
                 invoices={invoices}
+                employees={employees}
+                teams={teams}
                 studioProfile={studioProfile}
+                activeSubSection={activeTab === 'teams' ? 'teams' : activeSubSection}
                 onBookForCustomer={handleBookForCustomer}
               />
             )}
@@ -1351,26 +1347,12 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'teams' && (
-              <TeamsAndEmployees
-                employees={employees}
-                teams={teams}
-              />
-            )}
-
             {activeTab === 'calendar' && (
               <CalendarView
                 bookings={bookings}
                 teams={teams}
                 employees={employees}
                 calendarItems={calendarItems}
-              />
-            )}
-
-            {activeTab === 'expenses' && (
-              <Expenses
-                expenses={expenses}
-                inventory={inventory}
               />
             )}
           </motion.div>

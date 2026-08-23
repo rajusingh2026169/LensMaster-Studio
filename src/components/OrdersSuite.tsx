@@ -27,12 +27,14 @@ import {
   X,
   CreditCard,
   QrCode,
-  DollarSign
+  DollarSign,
+  Receipt
 } from 'lucide-react';
 import { Booking, WorkOrder, Customer, Team, Employee, Invoice } from '../types';
 import { downloadElementAsPDF, printElement } from '../utils/printPdfUtils';
 import { useToast } from './Toast';
 import { motion, AnimatePresence } from 'motion/react';
+import Invoices from './Invoices';
 
 interface OrdersSuiteProps {
   bookings: Booking[];
@@ -41,6 +43,8 @@ interface OrdersSuiteProps {
   teams: Team[];
   employees: Employee[];
   invoices?: Invoice[];
+  preselectedBooking?: Booking | null;
+  clearPreselectedBooking?: () => void;
   studioProfile?: any;
   studioSettings?: any;
   activeSubSection?: string;
@@ -65,6 +69,8 @@ export default function OrdersSuite({
   teams = [],
   employees = [],
   invoices = [],
+  preselectedBooking,
+  clearPreselectedBooking,
   studioProfile,
   studioSettings,
   activeSubSection = 'order_list',
@@ -73,7 +79,10 @@ export default function OrdersSuite({
   onStatusChange
 }: OrdersSuiteProps) {
   const { showSuccess, showError } = useToast();
-  const [activeTab, setActiveTab] = useState<string>(activeSubSection || 'order_list');
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    if (activeSubSection === 'invoice' || activeSubSection === 'invoices') return 'invoices';
+    return activeSubSection || 'order_list';
+  });
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedBookingForInvoice, setSelectedBookingForInvoice] = useState<Booking | null>(null);
@@ -84,7 +93,11 @@ export default function OrdersSuite({
   // Synchronize when sidebar sub-item is clicked
   React.useEffect(() => {
     if (activeSubSection) {
-      setActiveTab(activeSubSection);
+      if (activeSubSection === 'invoice' || activeSubSection === 'invoices') {
+        setActiveTab('invoices');
+      } else {
+        setActiveTab(activeSubSection);
+      }
     }
   }, [activeSubSection]);
 
@@ -250,6 +263,7 @@ Studio: ${studioData.bName}`;
   // Sub-navigation tabs matching sequence
   const subNav = [
     { id: 'order_list', label: 'Order List', icon: Briefcase },
+    { id: 'invoices', label: 'Invoices & Billing', icon: Receipt },
     { id: 'work_order', label: 'Work Order', icon: FileText },
     { id: 'team_assignment', label: 'Team Assignment', icon: Users },
     { id: 'event_schedule', label: 'Event Schedule', icon: Calendar },
@@ -468,7 +482,20 @@ Studio: ${studioData.bName}`;
         </div>
       )}
 
-      {/* 2. WORK ORDER VIEW */}
+      {/* 2. INVOICES & BILLING VIEW */}
+      {(activeTab === 'invoices' || activeTab === 'invoice') && (
+        <Invoices
+          invoices={invoices}
+          bookings={bookings}
+          customers={customers}
+          preselectedBooking={preselectedBooking || null}
+          clearPreselectedBooking={clearPreselectedBooking || (() => {})}
+          studioProfile={studioProfile}
+          studioSettings={studioSettings}
+        />
+      )}
+
+      {/* 3. WORK ORDER VIEW */}
       {activeTab === 'work_order' && (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
           <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
