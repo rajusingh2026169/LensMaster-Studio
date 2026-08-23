@@ -19,7 +19,7 @@ import {
 import { Customer, Booking, Invoice, InvoiceItem, PaymentStatus, PaymentMethod } from '../types';
 import { dbInvoices } from '../services/dbService';
 import { useToast } from './Toast';
-import { downloadElementAsPDF, printElement } from '../utils/printPdfUtils';
+import { downloadElementAsPDF, printElement, printInvoiceDocument } from '../utils/printPdfUtils';
 
 interface InvoicesProps {
   invoices: Invoice[];
@@ -327,17 +327,33 @@ export default function Invoices({
     });
   }, [invoices, searchQuery]);
 
-  // Print Invoice function
-  const handlePrintInvoice = (invoice: Invoice) => {
+  // Handle opening preview for an invoice
+  const handleOpenPreview = (invoice: Invoice) => {
     setSelectedInvoiceForPrint(invoice);
-    setTimeout(() => {
-      const success = printElement('printableInvoice', `Invoice-${invoice.invoiceNumber}`);
-      if (success) {
-        showSuccess(`Printing Invoice ${invoice.invoiceNumber}`);
-      } else {
-        showError('Unable to open print dialog.');
-      }
-    }, 100);
+  };
+
+  // Print Invoice function - triggers native browser print dialog with full isolated A4 preview
+  const handlePrintInvoice = (invoice: Invoice) => {
+    const customer = customers.find(c => c.id === invoice.customerId);
+    showSuccess(`Printing invoice for ${invoice.customerName}`);
+    printInvoiceDocument({
+      invoice,
+      studioProfile,
+      studioSettings,
+      customer,
+    });
+  };
+
+  // Direct print from within the active preview dialog
+  const handleDirectPrintFromPreview = () => {
+    if (!selectedInvoiceForPrint) return;
+    const customer = customers.find(c => c.id === selectedInvoiceForPrint.customerId);
+    printInvoiceDocument({
+      invoice: selectedInvoiceForPrint,
+      studioProfile,
+      studioSettings,
+      customer,
+    });
   };
 
   // Export PDF template function
@@ -346,9 +362,9 @@ export default function Invoices({
     setSelectedInvoiceForPrint(invoice);
     setIsExportingPdf(true);
     try {
-      await new Promise((res) => setTimeout(res, 100));
+      await new Promise((res) => setTimeout(res, 120));
       const success = await downloadElementAsPDF({
-        elementId: 'printableInvoice',
+        elementId: 'invoice-preview-doc',
         filename: `Invoice-${invoice.invoiceNumber}.pdf`,
       });
       if (success) {
@@ -790,11 +806,11 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
         })}
       </div>
 
-      {/* Invoice Detail modal preview and trigger download */}
+      {/* Invoice Print Preview Dialog - Renders Invoice using actual printing styles */}
       <AnimatePresence>
-        {selectedInvoiceForPrint && (
+        {selectedInvoiceForPrint && previewStudioData && (
           <div 
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs cursor-pointer"
+            className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-900/60 backdrop-blur-sm overflow-y-auto"
             onClick={(e) => {
               if (e.target === e.currentTarget) {
                 setSelectedInvoiceForPrint(null);
@@ -802,268 +818,353 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
             }}
           >
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-4xl overflow-y-auto max-h-[90vh] rounded-2xl border border-gray-100 bg-white p-6 shadow-xl cursor-default"
+              initial={{ scale: 0.96, opacity: 0, y: 10 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.96, opacity: 0, y: 10 }}
+              transition={{ duration: 0.18 }}
+              className="w-full max-w-4xl max-h-[94vh] flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-2xl overflow-hidden cursor-default my-auto"
             >
-              {/* Header */}
-              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                <h3 className="text-lg font-bold text-gray-900">
-                  Invoice Preview: {selectedInvoiceForPrint.invoiceNumber}
-                </h3>
-                <div className="flex items-center space-x-2">
+              {/* Header Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-6 py-4 shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                    <Printer className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-slate-900 font-sans">
+                        Invoice Print Preview
+                      </h3>
+                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-blue-100/70 text-blue-800 border border-blue-200">
+                        {selectedInvoiceForPrint.invoiceNumber}
+                      </span>
+                      {selectedInvoiceForPrint.paymentStatus === 'paid' && (
+                        <span className="text-3xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                          PAID
+                        </span>
+                      )}
+                      {selectedInvoiceForPrint.paymentStatus === 'partially_paid' && (
+                        <span className="text-3xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                          PARTIAL
+                        </span>
+                      )}
+                      {selectedInvoiceForPrint.paymentStatus === 'unpaid' && (
+                        <span className="text-3xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200">
+                          UNPAID
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                      Verify layout before printing • Standard A4 format
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
                   <button
-                    onClick={() => handlePrintInvoice(selectedInvoiceForPrint)}
-                    className="inline-flex items-center rounded-lg bg-gray-100 border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-200 transition"
-                    id="modal-print-invoice-btn"
+                    onClick={handleDirectPrintFromPreview}
+                    className="inline-flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-4 py-2 text-xs font-bold shadow-sm transition"
+                    id="preview-dialog-print-btn"
+                    title="Print Document (Browser Print Dialog)"
                   >
-                    <Printer className="mr-1 h-4 w-4" /> Print Invoice
+                    <Printer className="mr-1.5 h-4 w-4" /> Print
                   </button>
                   <button
                     onClick={() => handleDownloadPDF(selectedInvoiceForPrint)}
-                    className="inline-flex items-center rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition"
+                    disabled={isExportingPdf}
+                    className="inline-flex items-center justify-center rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-3.5 py-2 text-xs font-bold shadow-sm transition disabled:opacity-50"
+                    title="Download PDF File"
                   >
-                    <Download className="mr-1 h-4 w-4" /> Download PDF
+                    <Download className="mr-1.5 h-4 w-4" /> {isExportingPdf ? 'Saving...' : 'Download PDF'}
                   </button>
                   <button
                     onClick={() => handleShareWhatsApp(selectedInvoiceForPrint)}
-                    className="inline-flex items-center rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 transition"
+                    className="inline-flex items-center justify-center rounded-xl bg-green-600 hover:bg-green-700 active:scale-95 text-white px-3.5 py-2 text-xs font-bold shadow-sm transition"
+                    title="Share Invoice on WhatsApp"
                   >
-                    <Share2 className="mr-1 h-4 w-4" /> Share WhatsApp
+                    <Share2 className="mr-1.5 h-4 w-4" /> WhatsApp
                   </button>
                   <button
                     onClick={() => setSelectedInvoiceForPrint(null)}
-                    className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                    className="inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3.5 py-2 text-xs transition cursor-pointer"
+                    title="Cancel and close preview"
                   >
-                    <X className="h-5 w-5" />
+                    <X className="mr-1 h-4 w-4" /> Cancel
                   </button>
                 </div>
               </div>
 
-              {/* PDF Preview container mock layout inside modal */}
-              {previewStudioData && (
-                <div className="mt-4 p-6 bg-gray-50 border border-gray-100 rounded-xl max-h-[60vh] overflow-y-auto">
-                  <div className="bg-white p-8 rounded-lg shadow-sm border border-gray-200 text-gray-900 font-sans">
-                    {/* Store Header */}
-                    <div className="flex justify-between items-start border-b border-gray-200 pb-4">
-                      <div className="flex gap-4 items-start">
-                        {previewStudioData.logo ? (
-                          <img src={previewStudioData.logo} alt="Studio Logo" className="h-12 w-12 rounded-lg object-cover border border-gray-100" referrerPolicy="no-referrer" />
-                        ) : (
-                          <div className="h-12 w-12 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-lg border border-gray-100 shrink-0">
-                            {previewStudioData.bName.charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <div>
-                          <h1 className="text-base font-bold tracking-tight text-gray-900 uppercase leading-none">{previewStudioData.bName}</h1>
-                          {previewStudioData.owner && <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mt-0.5">Proprietor: {previewStudioData.owner}</p>}
-                          {previewStudioData.bAddress && <p className="text-[11px] text-gray-500 mt-1 max-w-xs leading-tight">{previewStudioData.bAddress}</p>}
-                          {(previewStudioData.mobile || previewStudioData.bEmail) && (
-                            <p className="text-[11px] text-gray-500 mt-0.5">
-                              {previewStudioData.mobile && <span>Call: {previewStudioData.mobile}</span>}
-                              {previewStudioData.mobile && previewStudioData.bEmail && <span className="mx-1">|</span>}
-                              {previewStudioData.bEmail && <span>{previewStudioData.bEmail}</span>}
-                            </p>
-                          )}
-                          {(previewStudioData.gst || previewStudioData.panVal) && (
-                            <p className="text-[10px] font-bold text-gray-500 tracking-wider uppercase mt-1">
-                              {previewStudioData.gst && <span className="bg-gray-100 px-1 py-0.5 rounded mr-1.5">GSTIN: {previewStudioData.gst}</span>}
-                              {previewStudioData.panVal && <span className="bg-gray-100 px-1 py-0.5 rounded">PAN: {previewStudioData.panVal}</span>}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="text-right flex flex-col items-end space-y-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <h2 className="text-base font-bold text-gray-600 tracking-wider">TAX INVOICE</h2>
-                          {/* Colored payment badge */}
-                          {selectedInvoiceForPrint.paymentStatus === 'paid' && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-widest rounded bg-emerald-100 text-emerald-800 border border-emerald-200">PAID</span>
-                          )}
-                          {selectedInvoiceForPrint.paymentStatus === 'partially_paid' && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-widest rounded bg-amber-100 text-amber-800 border border-amber-200">PARTIALLY PAID</span>
-                          )}
-                          {selectedInvoiceForPrint.paymentStatus === 'unpaid' && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-widest rounded bg-rose-100 text-rose-800 border border-rose-200">UNPAID</span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-gray-500 space-y-0.5 leading-none">
-                          <p>Bill No: <span className="font-semibold text-gray-800">{selectedInvoiceForPrint.invoiceNumber}</span></p>
-                          <p>Date: <span className="font-semibold text-gray-800">{selectedInvoiceForPrint.invoiceDate}</span></p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Client billing address details */}
-                    <div className="my-4 grid grid-cols-2 gap-4 text-[11px]">
-                      <div>
-                        <h4 className="font-bold uppercase tracking-wider text-gray-400 text-[10px]">Billed To:</h4>
-                        <p className="text-xs font-bold text-gray-800 mt-0.5">{selectedInvoiceForPrint.customerName}</p>
-                        {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.phone && (
-                          <p className="text-gray-500 mt-0.5">Phone: {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.phone}</p>
-                        )}
-                        {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.address && (
-                          <p className="text-gray-500 mt-0.5 max-w-xs">{customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.address}</p>
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <h4 className="font-bold uppercase tracking-wider text-gray-400 text-[10px]">Linked Job Details:</h4>
-                        <p className="text-gray-600 mt-0.5">Job ID: <span className="font-medium text-gray-800">{selectedInvoiceForPrint.bookingId.slice(0, 8)}...</span></p>
-                        <p className="text-gray-600">Payment Status: <span className="font-semibold capitalize text-blue-600">{selectedInvoiceForPrint.paymentStatus.replace('_', ' ')}</span></p>
-                      </div>
-                    </div>
-
-                    {/* Invoiced items list table */}
-                    <table className="min-w-full divide-y divide-gray-200 text-left border border-gray-100 rounded-lg overflow-hidden text-[11px]">
-                      <thead className="bg-gray-50">
-                        <tr className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
-                          <th className="px-3 py-1.5">S.No</th>
-                          <th className="px-3 py-1.5">Description of Service/Goods</th>
-                          <th className="px-3 py-1.5 text-right">Rate</th>
-                          <th className="px-3 py-1.5 text-center">Qty</th>
-                          <th className="px-3 py-1.5 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 bg-white">
-                        {selectedInvoiceForPrint.items.map((item, index) => (
-                          <tr key={item.id} className="text-gray-700">
-                            <td className="px-3 py-2 text-gray-400">{index + 1}</td>
-                            <td className="px-3 py-2 font-medium">{item.description}</td>
-                            <td className="px-3 py-2 text-right">₹{item.rate.toLocaleString('en-IN')}</td>
-                            <td className="px-3 py-2 text-center">{item.qty}</td>
-                            <td className="px-3 py-2 text-right font-bold text-gray-900">₹{item.total.toLocaleString('en-IN')}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-
-                    {/* Calculations summaries & Bank details */}
-                    <div className="mt-4 flex justify-between items-start text-[11px]">
-                      <div className="text-[10px] text-gray-500 max-w-xs">
-                        {studioSettings?.bankDetails && (
-                          <div className="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                            <p className="font-bold text-gray-700 uppercase tracking-wider mb-0.5">Bank Account Details:</p>
-                            <p className="whitespace-pre-line leading-relaxed">{studioSettings.bankDetails}</p>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="w-64 space-y-1.5">
-                        <div className="flex justify-between text-gray-500">
-                          <span>Subtotal:</span>
-                          <span>₹{selectedInvoiceForPrint.subtotal.toLocaleString('en-IN')}</span>
-                        </div>
-                        {selectedInvoiceForPrint.discount > 0 && (
-                          <div className="flex justify-between text-gray-500">
-                            <span>Discount:</span>
-                            <span>-₹{selectedInvoiceForPrint.discount.toLocaleString('en-IN')}</span>
-                          </div>
-                        )}
-                        {selectedInvoiceForPrint.tax > 0 && (
-                          <div className="flex justify-between text-gray-500">
-                            <span>CGST/SGST (18%):</span>
-                            <span>₹{selectedInvoiceForPrint.tax.toLocaleString('en-IN')}</span>
-                          </div>
-                        )}
-                        <div className="flex justify-between border-t border-gray-200 pt-1 font-bold text-gray-900 text-xs">
-                          <span>Grand Total:</span>
-                          <span>₹{selectedInvoiceForPrint.grandTotal.toLocaleString('en-IN')}</span>
-                        </div>
-                        <div className="flex justify-between text-emerald-600 font-bold">
-                          <span>Collected Paid Amount:</span>
-                          <span>₹{selectedInvoiceForPrint.paidAmount.toLocaleString('en-IN')}</span>
-                        </div>
-                        <div className={`flex justify-between border-t border-gray-100 pt-0.5 font-bold ${previewStudioData.outstanding > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                          <span>Outstanding Balance:</span>
-                          <span>₹{Math.max(0, previewStudioData.outstanding).toLocaleString('en-IN')}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Payment QR / Settled Section */}
-                    <div className="mt-4">
-                      {previewStudioData.isSettled ? (
-                        /* PAYMENT SETTLED Box */
-                        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-100 flex items-start gap-2.5">
-                          <div className="rounded-full bg-emerald-100 p-0.5 text-emerald-700 shrink-0">
-                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                          </div>
-                          <div>
-                            <h4 className="text-[11px] font-extrabold text-emerald-800 uppercase tracking-wider">✔ PAYMENT SETTLED</h4>
-                            <p className="text-[10px] text-emerald-700 mt-0.5 font-semibold">
-                              Thank you! This transaction has been paid in full and settled.
-                            </p>
-                          </div>
-                        </div>
+              {/* Verified Layout Preview Canvas (A4 Paper Rendering with Actual Print Styles) */}
+              <div className="flex-1 overflow-y-auto bg-slate-200/70 p-4 sm:p-6 md:p-8 flex justify-center items-start">
+                <div 
+                  id="invoice-preview-doc"
+                  className="w-full max-w-[800px] bg-white text-slate-900 shadow-2xl rounded-sm p-8 sm:p-10 border border-slate-300/80 font-sans print:shadow-none print:border-none print:p-0"
+                  style={{ boxSizing: 'border-box' }}
+                >
+                  {/* Store Header */}
+                  <div className="flex justify-between items-start border-b border-gray-200 pb-6">
+                    <div className="flex gap-4 items-start">
+                      {previewStudioData.logo ? (
+                        <img 
+                          src={previewStudioData.logo} 
+                          alt="Studio Logo" 
+                          className="h-16 w-16 rounded-xl object-cover border border-gray-100 shadow-xs" 
+                          referrerPolicy="no-referrer" 
+                        />
                       ) : (
-                        /* QR Payment Section */
-                        <div className="p-3 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            {previewStudioData.qrSrc ? (
-                              <img src={previewStudioData.qrSrc} alt="Payment QR" className="h-12 w-12 object-contain bg-white p-0.5 rounded border border-gray-200" referrerPolicy="no-referrer" />
-                            ) : (
-                              <div className="h-12 w-12 flex items-center justify-center bg-gray-200 rounded text-gray-400">
-                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
-                                </svg>
-                              </div>
-                            )}
-                            <div>
-                              <p className="text-[11px] font-bold text-gray-700 uppercase tracking-wide">Scan to Pay</p>
-                              {previewStudioData.upi && <p className="text-[10px] text-gray-500 mt-0.5">UPI ID: <span className="font-mono font-bold text-gray-700">{previewStudioData.upi}</span></p>}
-                              <p className="text-[10px] text-gray-400 mt-0.5">Use any UPI app to pay.</p>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Payable Due Amount</p>
-                            <p className="text-base font-extrabold text-rose-600">₹{previewStudioData.outstanding.toLocaleString('en-IN')}</p>
-                          </div>
+                        <div className="h-16 w-16 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-2xl border border-gray-200 shrink-0">
+                          {previewStudioData.bName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div>
+                        <h1 className="text-xl font-bold tracking-tight text-gray-900 uppercase">
+                          {previewStudioData.bName}
+                        </h1>
+                        {previewStudioData.owner && (
+                          <p className="text-3xs font-semibold text-gray-400 uppercase tracking-wider mt-0.5">
+                            Proprietor: {previewStudioData.owner}
+                          </p>
+                        )}
+                        {previewStudioData.bAddress && (
+                          <p className="text-xs text-gray-500 mt-1 max-w-sm leading-relaxed">
+                            {previewStudioData.bAddress}
+                          </p>
+                        )}
+                        {(previewStudioData.mobile || previewStudioData.bEmail) && (
+                          <p className="text-xs text-gray-500 mt-1">
+                            {previewStudioData.mobile && <span>Call: {previewStudioData.mobile}</span>}
+                            {previewStudioData.mobile && previewStudioData.bEmail && <span className="mx-1.5">|</span>}
+                            {previewStudioData.bEmail && <span>Email: {previewStudioData.bEmail}</span>}
+                          </p>
+                        )}
+                        {(previewStudioData.gst || previewStudioData.panVal) && (
+                          <p className="text-3xs font-bold text-gray-600 tracking-wider uppercase mt-1.5">
+                            {previewStudioData.gst && <span className="bg-gray-100 px-2 py-0.5 rounded mr-2 border border-gray-200">GSTIN: {previewStudioData.gst}</span>}
+                            {previewStudioData.panVal && <span className="bg-gray-100 px-2 py-0.5 rounded border border-gray-200">PAN: {previewStudioData.panVal}</span>}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right flex flex-col items-end space-y-2">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-xl font-extrabold text-gray-800 tracking-wider">TAX INVOICE</h2>
+                        {selectedInvoiceForPrint.paymentStatus === 'paid' && (
+                          <span className="px-2 py-0.5 text-4xs font-extrabold uppercase tracking-widest rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            PAID
+                          </span>
+                        )}
+                        {selectedInvoiceForPrint.paymentStatus === 'partially_paid' && (
+                          <span className="px-2 py-0.5 text-4xs font-extrabold uppercase tracking-widest rounded bg-amber-100 text-amber-800 border border-amber-300">
+                            PARTIALLY PAID
+                          </span>
+                        )}
+                        {selectedInvoiceForPrint.paymentStatus === 'unpaid' && (
+                          <span className="px-2 py-0.5 text-4xs font-extrabold uppercase tracking-widest rounded bg-rose-100 text-rose-800 border border-rose-300">
+                            UNPAID
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-gray-500 space-y-0.5">
+                        <p>Bill No: <span className="font-bold text-gray-900">{selectedInvoiceForPrint.invoiceNumber}</span></p>
+                        <p>Date: <span className="font-semibold text-gray-800">{selectedInvoiceForPrint.invoiceDate}</span></p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Client billing address details */}
+                  <div className="my-6 grid grid-cols-2 gap-6 text-xs">
+                    <div className="bg-slate-50/60 p-3.5 rounded-lg border border-slate-100">
+                      <h4 className="font-bold uppercase tracking-wider text-gray-400 text-3xs">Billed To (Customer):</h4>
+                      <p className="text-sm font-bold text-gray-900 mt-1">{selectedInvoiceForPrint.customerName}</p>
+                      {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.phone && (
+                        <p className="text-gray-600 mt-0.5">Phone: {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.phone}</p>
+                      )}
+                      {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.email && (
+                        <p className="text-gray-600">Email: {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.email}</p>
+                      )}
+                      {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.address && (
+                        <p className="text-gray-600 mt-1 leading-relaxed">{customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.address}</p>
+                      )}
+                    </div>
+                    <div className="text-right bg-slate-50/60 p-3.5 rounded-lg border border-slate-100 flex flex-col justify-between">
+                      <div>
+                        <h4 className="font-bold uppercase tracking-wider text-gray-400 text-3xs">Linked Order / Booking:</h4>
+                        <p className="text-gray-700 mt-1">Booking Ref: <span className="font-mono font-bold text-gray-900">{selectedInvoiceForPrint.bookingId.slice(0, 10)}</span></p>
+                      </div>
+                      <div>
+                        <p className="text-gray-500 text-3xs uppercase font-bold tracking-wider">Payment Status</p>
+                        <p className="font-bold text-sm capitalize text-blue-700">{selectedInvoiceForPrint.paymentStatus.replace('_', ' ')}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Invoiced items list table */}
+                  <table className="min-w-full divide-y divide-gray-200 text-left border border-gray-200 rounded-lg overflow-hidden">
+                    <thead className="bg-gray-100/80">
+                      <tr className="text-3xs font-bold uppercase tracking-wider text-gray-600">
+                        <th className="px-4 py-2.5 text-center w-12">S.No</th>
+                        <th className="px-4 py-2.5">Description of Service / Goods</th>
+                        <th className="px-4 py-2.5 text-right">Rate</th>
+                        <th className="px-4 py-2.5 text-center w-16">Qty</th>
+                        <th className="px-4 py-2.5 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 bg-white">
+                      {selectedInvoiceForPrint.items.map((item, index) => (
+                        <tr key={item.id} className="text-xs text-gray-800">
+                          <td className="px-4 py-2.5 text-center text-gray-400 font-mono">{index + 1}</td>
+                          <td className="px-4 py-2.5 font-semibold text-gray-900">{item.description}</td>
+                          <td className="px-4 py-2.5 text-right font-medium">₹{item.rate.toLocaleString('en-IN')}</td>
+                          <td className="px-4 py-2.5 text-center font-medium">{item.qty}</td>
+                          <td className="px-4 py-2.5 text-right font-bold text-gray-900">₹{item.total.toLocaleString('en-IN')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {/* Calculations summaries & Bank details */}
+                  <div className="mt-6 flex justify-between items-start gap-6">
+                    <div className="text-3xs text-gray-600 flex-1">
+                      {studioSettings?.bankDetails && (
+                        <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
+                          <p className="font-bold text-gray-800 uppercase tracking-wider mb-1">Bank Account Details:</p>
+                          <p className="whitespace-pre-line leading-relaxed text-gray-700">{studioSettings.bankDetails}</p>
                         </div>
                       )}
                     </div>
 
-                    {/* Signature & Declaration */}
-                    <div className="mt-6 border-t border-gray-100 pt-3 flex justify-between items-end text-[10px]">
-                      <div className="text-gray-400 max-w-sm">
-                        <p className="font-bold text-gray-500 uppercase tracking-wider">Terms & Conditions:</p>
-                        <ul className="list-decimal pl-3.5 space-y-0.5 mt-0.5">
-                          {previewStudioData.termsArray.map((t: string, idx: number) => (
-                            <li key={idx}>{t}</li>
-                          ))}
-                        </ul>
+                    <div className="w-80 space-y-2 text-xs bg-slate-50/50 p-4 rounded-xl border border-slate-200/70">
+                      <div className="flex justify-between text-gray-600">
+                        <span>Subtotal:</span>
+                        <span className="font-semibold text-gray-800">₹{selectedInvoiceForPrint.subtotal.toLocaleString('en-IN')}</span>
                       </div>
-                      <div className="flex gap-4 text-center">
-                        <div className="w-28 pt-4">
-                          <div className="h-8 flex items-end justify-center mb-0.5 border-b border-gray-200"></div>
-                          <p className="text-[9px] text-gray-500 uppercase tracking-wider font-semibold">Customer Signature</p>
+                      {selectedInvoiceForPrint.discount > 0 && (
+                        <div className="flex justify-between text-rose-600 font-medium">
+                          <span>Discount Applied:</span>
+                          <span>-₹{selectedInvoiceForPrint.discount.toLocaleString('en-IN')}</span>
                         </div>
-                        <div className="w-40">
-                          <div className="h-8 flex items-end justify-center mb-0.5">
-                            {previewStudioData.sigImg ? (
-                              <img src={previewStudioData.sigImg} alt="Signature" className="max-h-8 max-w-full object-contain" referrerPolicy="no-referrer" />
-                            ) : (
-                              <p className="text-[10px] italic font-medium text-gray-300">{previewStudioData.authSig}</p>
-                            )}
-                          </div>
-                          <div className="border-t border-gray-200 pt-0.5">
-                            <p className="text-[9px] text-gray-500 uppercase tracking-wider font-bold">Authorized Signatory</p>
-                            <p className="text-[10px] font-bold text-gray-800 mt-0.5 leading-tight">{previewStudioData.authSig}</p>
-                            <p className="text-[8px] text-gray-400 uppercase tracking-wide font-semibold mt-0.5">For {previewStudioData.bName}</p>
-                          </div>
+                      )}
+                      {selectedInvoiceForPrint.tax > 0 && (
+                        <div className="flex justify-between text-gray-600">
+                          <span>CGST/SGST (18%):</span>
+                          <span className="font-semibold text-gray-800">₹{selectedInvoiceForPrint.tax.toLocaleString('en-IN')}</span>
                         </div>
+                      )}
+                      <div className="flex justify-between border-t border-gray-300 pt-2 font-extrabold text-base text-gray-900">
+                        <span>Grand Total:</span>
+                        <span>₹{selectedInvoiceForPrint.grandTotal.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className="flex justify-between text-emerald-700 font-bold border-t border-gray-200 pt-1.5">
+                        <span>Collected Paid Amount:</span>
+                        <span>₹{selectedInvoiceForPrint.paidAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div className={`flex justify-between border-t border-gray-200 pt-1.5 font-bold text-xs ${previewStudioData.outstanding > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        <span>Outstanding Balance:</span>
+                        <span className="text-sm">₹{Math.max(0, previewStudioData.outstanding).toLocaleString('en-IN')}</span>
                       </div>
                     </div>
-                    {previewStudioData.invoiceFooter && (
-                      <div className="mt-4 border-t border-dashed border-gray-150 pt-2 text-center">
-                        <p className="text-[9px] text-gray-400 font-medium tracking-wide italic">{previewStudioData.invoiceFooter}</p>
+                  </div>
+
+                  {/* Payment QR / Settled Section */}
+                  <div className="mt-6">
+                    {previewStudioData.isSettled ? (
+                      <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+                        <div className="rounded-full bg-emerald-100 p-1.5 text-emerald-700 shrink-0">
+                          <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"></path>
+                          </svg>
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-extrabold text-emerald-800 uppercase tracking-wider">✔ PAYMENT SETTLED IN FULL</h4>
+                          <p className="text-3xs text-emerald-700 mt-0.5 font-semibold">
+                            Thank you! This transaction has been paid in full and recorded.
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between">
+                        <div className="flex items-center gap-4">
+                          {previewStudioData.qrSrc ? (
+                            <img 
+                              src={previewStudioData.qrSrc} 
+                              alt="Payment QR" 
+                              className="h-16 w-16 object-contain bg-white p-1 rounded-lg border border-gray-300 shadow-xs" 
+                              referrerPolicy="no-referrer" 
+                            />
+                          ) : (
+                            <div className="h-16 w-16 flex items-center justify-center bg-gray-200 rounded-lg text-gray-400">
+                              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
+                              </svg>
+                            </div>
+                          )}
+                          <div>
+                            <p className="text-xs font-bold text-gray-800 uppercase tracking-wide">Scan & Pay via UPI</p>
+                            {previewStudioData.upi && (
+                              <p className="text-3xs text-gray-600 mt-0.5">UPI ID: <span className="font-mono font-bold text-gray-800">{previewStudioData.upi}</span></p>
+                            )}
+                            <p className="text-3xs text-gray-500 mt-0.5">Supports Google Pay, PhonePe, Paytm & BHIM</p>
+                          </div>
+                        </div>
+                        <div className="text-right bg-white px-4 py-2 rounded-lg border border-gray-200 shadow-xs">
+                          <p className="text-3xs font-bold text-gray-500 uppercase tracking-wider">Payable Balance Due</p>
+                          <p className="text-xl font-extrabold text-rose-600">₹{previewStudioData.outstanding.toLocaleString('en-IN')}</p>
+                        </div>
                       </div>
                     )}
                   </div>
+
+                  {/* Signature & Declaration */}
+                  <div className="mt-8 border-t border-gray-200 pt-4 flex justify-between items-end">
+                    <div className="text-3xs text-gray-500 max-w-sm">
+                      <p className="font-bold text-gray-700 uppercase tracking-wider">Terms & Conditions:</p>
+                      <ul className="list-decimal pl-3.5 space-y-0.5 mt-1 leading-relaxed">
+                        {previewStudioData.termsArray.map((t: string, idx: number) => (
+                          <li key={idx}>{t}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="flex gap-8 text-center">
+                      <div className="w-36 pt-6">
+                        <div className="h-10 flex items-end justify-center mb-1 border-b border-gray-300"></div>
+                        <p className="text-3xs text-gray-500 uppercase tracking-wider font-semibold">Customer Signature</p>
+                      </div>
+                      <div className="w-48">
+                        <div className="h-10 flex items-end justify-center mb-1">
+                          {previewStudioData.sigImg ? (
+                            <img src={previewStudioData.sigImg} alt="Signature" className="max-h-10 max-w-full object-contain" referrerPolicy="no-referrer" />
+                          ) : (
+                            <p className="text-xs italic font-medium text-gray-400">{previewStudioData.authSig}</p>
+                          )}
+                        </div>
+                        <div className="border-t border-gray-300 pt-1">
+                          <p className="text-3xs text-gray-600 uppercase tracking-wider font-bold">Authorized Signatory</p>
+                          <p className="text-xs font-bold text-gray-900 mt-0.5 leading-tight">{previewStudioData.authSig}</p>
+                          <p className="text-4xs text-gray-500 uppercase tracking-wide font-semibold mt-0.5">For {previewStudioData.bName}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 border-t border-dashed border-gray-300 pt-3 text-center">
+                    {previewStudioData.invoiceFooter && (
+                      <p className="text-4xs text-gray-500 font-medium tracking-wider italic uppercase mb-1">{previewStudioData.invoiceFooter}</p>
+                    )}
+                    <p className="text-4xs text-gray-400 font-medium tracking-wide">Powered by LensMaster Studio ERP</p>
+                  </div>
                 </div>
-              )}
+              </div>
+
+              {/* Footer hint */}
+              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-2.5 text-xs text-slate-500">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                  Print-ready high fidelity render
+                </span>
+                <span className="text-3xs text-slate-400">
+                  Click 'Print Now' to trigger system print dialog with selected paper dimensions
+                </span>
+              </div>
             </motion.div>
           </div>
         )}
@@ -1335,277 +1436,6 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
           </div>
         )}
       </AnimatePresence>
-
-      {/* Print CSS Stylesheet */}
-      <style>{`
-        @page {
-          size: A4 portrait;
-          margin: 10mm;
-        }
-        html, body {
-          margin: 0;
-          padding: 0;
-        }
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          #printableInvoice,
-          #printableInvoice * {
-            visibility: visible;
-          }
-          #printableInvoice {
-            display: block !important;
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 190mm !important;
-            overflow: hidden;
-            page-break-after: avoid;
-            break-after: avoid-page;
-            page-break-inside: avoid;
-            break-inside: avoid;
-            background: white !important;
-            color: black !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-          /* Ensure background colors, text, logos and QR codes print correctly */
-          body {
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-        }
-      `}</style>
-
-      {/* Printable Invoice Container */}
-      {selectedInvoiceForPrint && previewStudioData && (
-        <div className="hidden print:block fixed left-[-9999px] top-0 print:static print:left-0">
-          <div 
-            id="printableInvoice" 
-            className="bg-white text-gray-900 font-sans p-8"
-            style={{ width: '190mm', minHeight: 'auto', boxSizing: 'border-box' }}
-          >
-          {/* Store Header */}
-          <div className="flex justify-between items-start border-b border-gray-200 pb-6">
-            <div className="flex gap-4 items-start">
-              {previewStudioData.logo ? (
-                <img src={previewStudioData.logo} alt="Studio Logo" className="h-16 w-16 rounded-xl object-cover border border-gray-100" referrerPolicy="no-referrer" />
-              ) : (
-                <div className="h-16 w-16 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xl border border-gray-100">
-                  {previewStudioData.bName.charAt(0).toUpperCase()}
-                </div>
-              )}
-              <div>
-                <h1 className="text-xl font-bold tracking-tight text-gray-900 uppercase">{previewStudioData.bName}</h1>
-                {previewStudioData.owner && <p className="text-3xs font-semibold text-gray-400 uppercase tracking-wider mt-0.5">Proprietor: {previewStudioData.owner}</p>}
-                {previewStudioData.bAddress && <p className="text-xs text-gray-500 mt-1 max-w-xs leading-relaxed">{previewStudioData.bAddress}</p>}
-                {(previewStudioData.mobile || previewStudioData.bEmail) && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    {previewStudioData.mobile && <span>Call: {previewStudioData.mobile}</span>}
-                    {previewStudioData.mobile && previewStudioData.bEmail && <span className="mx-1.5">|</span>}
-                    {previewStudioData.bEmail && <span>Email: {previewStudioData.bEmail}</span>}
-                  </p>
-                )}
-                {(previewStudioData.gst || previewStudioData.panVal) && (
-                  <p className="text-3xs font-bold text-gray-600 tracking-wider uppercase mt-1">
-                    {previewStudioData.gst && <span className="bg-gray-100 px-1.5 py-0.5 rounded mr-2">GSTIN: {previewStudioData.gst}</span>}
-                    {previewStudioData.panVal && <span className="bg-gray-100 px-1.5 py-0.5 rounded">PAN: {previewStudioData.panVal}</span>}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="text-right flex flex-col items-end space-y-2">
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-gray-700 tracking-wider">TAX INVOICE</h2>
-                {selectedInvoiceForPrint.paymentStatus === 'paid' && (
-                  <span className="px-2 py-0.5 text-4xs font-extrabold uppercase tracking-widest rounded bg-emerald-100 text-emerald-800 border border-emerald-200">PAID</span>
-                )}
-                {selectedInvoiceForPrint.paymentStatus === 'partially_paid' && (
-                  <span className="px-2 py-0.5 text-4xs font-extrabold uppercase tracking-widest rounded bg-amber-100 text-amber-800 border border-amber-200">PARTIALLY PAID</span>
-                )}
-                {selectedInvoiceForPrint.paymentStatus === 'unpaid' && (
-                  <span className="px-2 py-0.5 text-4xs font-extrabold uppercase tracking-widest rounded bg-rose-100 text-rose-800 border border-rose-200">UNPAID</span>
-                )}
-              </div>
-              <div className="text-xs text-gray-500 space-y-0.5">
-                <p>Bill No: <span className="font-semibold text-gray-800">{selectedInvoiceForPrint.invoiceNumber}</span></p>
-                <p>Date: <span className="font-semibold text-gray-800">{selectedInvoiceForPrint.invoiceDate}</span></p>
-              </div>
-            </div>
-          </div>
-
-          {/* Client billing address details */}
-          <div className="my-6 grid grid-cols-2 gap-4 text-xs">
-            <div>
-              <h4 className="font-bold uppercase tracking-wider text-gray-400 text-3xs">Billed To:</h4>
-              <p className="text-sm font-bold text-gray-800 mt-1">{selectedInvoiceForPrint.customerName}</p>
-              {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.phone && (
-                <p className="text-gray-500 mt-0.5">Phone: {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.phone}</p>
-              )}
-              {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.email && (
-                <p className="text-gray-500">Email: {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.email}</p>
-              )}
-              {customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.address && (
-                <p className="text-gray-500 mt-1 max-w-xs">{customers.find(c => c.id === selectedInvoiceForPrint.customerId)?.address}</p>
-              )}
-            </div>
-            <div className="text-right">
-              <h4 className="font-bold uppercase tracking-wider text-gray-400 text-3xs">Linked Job Details:</h4>
-              <p className="text-gray-600 mt-1">Job ID: <span className="font-medium text-gray-800">{selectedInvoiceForPrint.bookingId.slice(0, 8)}...</span></p>
-              <p className="text-gray-600">Payment Status: <span className="font-semibold capitalize text-blue-600">{selectedInvoiceForPrint.paymentStatus.replace('_', ' ')}</span></p>
-            </div>
-          </div>
-
-          {/* Invoiced items list table */}
-          <table className="min-w-full divide-y divide-gray-200 text-left border border-gray-100 rounded-lg overflow-hidden">
-            <thead className="bg-gray-50">
-              <tr className="text-3xs font-bold uppercase tracking-wider text-gray-500">
-                <th className="px-4 py-2">S.No</th>
-                <th className="px-4 py-2">Description of Service/Goods</th>
-                <th className="px-4 py-2 text-right">Rate</th>
-                <th className="px-4 py-2 text-center">Qty</th>
-                <th className="px-4 py-2 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 bg-white">
-              {selectedInvoiceForPrint.items.map((item, index) => (
-                <tr key={item.id} className="text-xs text-gray-700">
-                  <td className="px-4 py-2 text-gray-400">{index + 1}</td>
-                  <td className="px-4 py-2 font-medium">{item.description}</td>
-                  <td className="px-4 py-2 text-right">₹{item.rate.toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-2 text-center">{item.qty}</td>
-                  <td className="px-4 py-2 text-right font-bold text-gray-900">₹{item.total.toLocaleString('en-IN')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {/* Calculations summaries & Bank details */}
-          <div className="mt-6 flex justify-between items-start">
-            <div className="text-3xs text-gray-500 max-w-xs">
-              {studioSettings?.bankDetails && (
-                <div className="bg-gray-50 p-3 rounded-lg border border-gray-100">
-                  <p className="font-bold text-gray-700 uppercase tracking-wider mb-1">Bank Account Details:</p>
-                  <p className="whitespace-pre-line leading-relaxed">{studioSettings.bankDetails}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="w-80 space-y-2 text-xs">
-              <div className="flex justify-between text-gray-500">
-                <span>Subtotal:</span>
-                <span>₹{selectedInvoiceForPrint.subtotal.toLocaleString('en-IN')}</span>
-              </div>
-              {selectedInvoiceForPrint.discount > 0 && (
-                <div className="flex justify-between text-gray-500">
-                  <span>Discount:</span>
-                  <span>-₹{selectedInvoiceForPrint.discount.toLocaleString('en-IN')}</span>
-                </div>
-              )}
-              {selectedInvoiceForPrint.tax > 0 && (
-                <div className="flex justify-between text-gray-500">
-                  <span>CGST/SGST (18%):</span>
-                  <span>₹{selectedInvoiceForPrint.tax.toLocaleString('en-IN')}</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-gray-200 pt-1.5 font-bold text-sm text-gray-900">
-                <span>Grand Total:</span>
-                <span>₹{selectedInvoiceForPrint.grandTotal.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="flex justify-between text-emerald-600 font-bold">
-                <span>Collected Paid Amount:</span>
-                <span>₹{selectedInvoiceForPrint.paidAmount.toLocaleString('en-IN')}</span>
-              </div>
-              <div className={`flex justify-between border-t border-gray-100 pt-1 font-bold text-xs ${previewStudioData.outstanding > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                <span>Outstanding Balance:</span>
-                <span>₹{Math.max(0, previewStudioData.outstanding).toLocaleString('en-IN')}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Payment QR / Settled Section */}
-          <div className="mt-6">
-            {previewStudioData.isSettled ? (
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-100 flex items-start gap-3">
-                <div className="rounded-full bg-emerald-100 p-1 text-emerald-700 shrink-0">
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7"></path>
-                  </svg>
-                </div>
-                <div>
-                  <h4 className="text-xs font-extrabold text-emerald-800 uppercase tracking-wider">✔ PAYMENT SETTLED</h4>
-                  <p className="text-3xs text-emerald-700 mt-0.5 font-semibold">
-                    Thank you! This transaction has been paid in full and settled.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  {previewStudioData.qrSrc ? (
-                    <img src={previewStudioData.qrSrc} alt="Payment QR" className="h-16 w-16 object-contain bg-white p-1 rounded border border-gray-200" referrerPolicy="no-referrer" />
-                  ) : (
-                    <div className="h-16 w-16 flex items-center justify-center bg-gray-200 rounded text-gray-400">
-                      <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
-                      </svg>
-                    </div>
-                  )}
-                  <div>
-                    <p className="text-xs font-bold text-gray-700 uppercase tracking-wide">Scan to Pay</p>
-                    {previewStudioData.upi && <p className="text-3xs text-gray-500 mt-0.5">UPI ID: <span className="font-mono font-bold text-gray-700">{previewStudioData.upi}</span></p>}
-                    <p className="text-3xs text-gray-400 mt-0.5">Use any UPI app to pay.</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-3xs font-bold text-gray-400 uppercase tracking-wider">Payable Due Amount</p>
-                  <p className="text-lg font-extrabold text-rose-600">₹{previewStudioData.outstanding.toLocaleString('en-IN')}</p>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Signature & Declaration */}
-          <div className="mt-8 border-t border-gray-100 pt-4 flex justify-between items-end">
-            <div className="text-3xs text-gray-400 max-w-sm">
-              <p className="font-bold text-gray-500 uppercase tracking-wider">Terms & Conditions:</p>
-              <ul className="list-decimal pl-3.5 space-y-0.5 mt-1">
-                {previewStudioData.termsArray.map((t: string, idx: number) => (
-                  <li key={idx}>{t}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="flex gap-8 text-center">
-              <div className="w-36 pt-6">
-                <div className="h-10 flex items-end justify-center mb-1 border-b border-gray-200"></div>
-                <p className="text-3xs text-gray-500 uppercase tracking-wider font-semibold">Customer Signature</p>
-              </div>
-              <div className="w-48">
-                <div className="h-10 flex items-end justify-center mb-1">
-                  {previewStudioData.sigImg ? (
-                    <img src={previewStudioData.sigImg} alt="Signature" className="max-h-10 max-w-full object-contain" referrerPolicy="no-referrer" />
-                  ) : (
-                    <p className="text-xs italic font-medium text-gray-300">{previewStudioData.authSig}</p>
-                  )}
-                </div>
-                <div className="border-t border-gray-200 pt-1">
-                  <p className="text-3xs text-gray-500 uppercase tracking-wider font-bold">Authorized Signatory</p>
-                  <p className="text-xs font-bold text-gray-800 mt-0.5 leading-tight">{previewStudioData.authSig}</p>
-                  <p className="text-4xs text-gray-400 uppercase tracking-wide font-semibold mt-0.5">For {previewStudioData.bName}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          {previewStudioData.invoiceFooter && (
-            <div className="mt-6 border-t border-dashed border-gray-200 pt-3 text-center">
-              <p className="text-4xs text-gray-400 font-medium tracking-wider italic uppercase">{previewStudioData.invoiceFooter}</p>
-            </div>
-          )}
-        </div>
-      </div>
-      )}
     </div>
   );
 }

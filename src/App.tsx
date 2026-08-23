@@ -1108,6 +1108,12 @@ export default function App() {
           activeSubSection={activeSubSection}
           onSelectSection={handleSelectSection}
           studioProfile={studioProfile}
+          categories={serviceCategories}
+          inquiriesCount={inquiries.length}
+          quotationsCount={quotations.length}
+          customersCount={customers.length}
+          ordersCount={orders.length}
+          invoicesCount={invoices.length}
           userEmail={user.email}
           onSignOut={handleSignOut}
           mobileMenuOpen={mobileMenuOpen}
@@ -1303,7 +1309,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'quotations' && (
+            {(activeTab === 'quotations' || activeTab === 'quotation') && (
               <Quotations
                 quotations={quotations}
                 customers={customers}
@@ -1325,6 +1331,10 @@ export default function App() {
             {activeTab === 'customers' && (
               <Customers
                 customers={customers}
+                bookings={bookings}
+                orders={orders}
+                invoices={invoices}
+                studioProfile={studioProfile}
                 onBookForCustomer={handleBookForCustomer}
               />
             )}

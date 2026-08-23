@@ -27,6 +27,7 @@ import {
 import { Inquiry, InquiryStatus, InquirySource } from '../types';
 import { dbInquiries } from '../services/dbService';
 import { printElement } from '../utils/printPdfUtils';
+import StatusBadgeDropdown from './StatusBadgeDropdown';
 
 interface InquiriesProps {
   inquiries: Inquiry[];
@@ -275,6 +276,16 @@ Thank you for your enquiry regarding *${inq.eventType || 'Photography Shoot'}*!
 
     window.open(waUrl, '_blank');
     showToast(`Opening WhatsApp for ${inq.customerName}`);
+  };
+
+  // Live status update handler
+  const handleStatusChange = async (inquiryId: string, newStatus: string) => {
+    try {
+      await dbInquiries.updateStatus(inquiryId, newStatus as InquiryStatus, 'Studio Admin');
+      showToast(`Status updated to ${newStatus.replace(/_/g, ' ')}`);
+    } catch (err: any) {
+      showToast(`Failed to update status: ${err.message}`);
+    }
   };
 
   // Print helper
@@ -572,15 +583,23 @@ Thank you for your enquiry regarding *${inq.eventType || 'Photography Shoot'}*!
         </div>
       )}
 
-      {/* Top Container with Add Enquiry button and Search */}
+      {/* Top Container with Add Enquiry, Add Quotation button and Search */}
       <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
+        <div className="flex items-center gap-2 flex-wrap">
           {/* Add enquiry button styled matching the screenshot */}
           <button
             onClick={handleOpenAdd}
             className="px-5 py-2.5 rounded-lg bg-[#3f51b5] hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm shadow transition inline-flex items-center gap-1.5 cursor-pointer"
           >
-            Add enquiry
+            <Plus className="h-4 w-4" /> Add enquiry
+          </button>
+
+          {/* Add Quotation option button */}
+          <button
+            onClick={() => onCreateQuotationFromInquiry({} as any)}
+            className="px-4 py-2.5 rounded-lg bg-[#6366f1] hover:bg-indigo-600 active:scale-95 text-white font-medium text-sm shadow transition inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="h-4 w-4" /> Add Quotation
           </button>
         </div>
 
@@ -695,6 +714,15 @@ Thank you for your enquiry regarding *${inq.eventType || 'Photography Shoot'}*!
                       {/* Action buttons (Cyan Print button, Green WhatsApp button) */}
                       <td className="py-2.5 px-3 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
+                          {/* Create Quotation Button */}
+                          <button
+                            onClick={() => onCreateQuotationFromInquiry(inq)}
+                            title="Create Quotation from this enquiry"
+                            className="p-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition active:scale-95 cursor-pointer"
+                          >
+                            <FileText className="h-4 w-4" />
+                          </button>
+
                           {/* Print / PDF Button: Cyan background #00bcd4 */}
                           <button
                             onClick={() => handlePrint(inq)}

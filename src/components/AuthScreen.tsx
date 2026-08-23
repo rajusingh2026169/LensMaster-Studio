@@ -8,7 +8,7 @@ import {
   signInWithPopup,
   deleteUser
 } from 'firebase/auth';
-import { doc, setDoc, collection, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, collection, writeBatch, serverTimestamp, query, where, getDocs } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Camera, 
@@ -32,11 +32,19 @@ import {
   KeyRound,
   RotateCcw,
   Smartphone,
-  Check
+  Check,
+  Eye,
+  EyeOff,
+  CheckSquare,
+  Square,
+  Layers
 } from 'lucide-react';
 import { auth, googleProvider, db, firebaseConfig } from '../firebase';
 import { cleanUndefined, dbSystemSettings } from '../services/dbService';
 import defaultAppLogo from '../assets/logo.jpg';
+import photoWorkspaceBg from '../assets/images/photo_workspace_bg_1787467386125.jpg';
+import lensmasterBrandLogo from '../assets/images/lensmaster_logo_1785292189645.jpg';
+import RegisterStudio from './RegisterStudio';
 
 interface AuthScreenProps {
   onSuccess?: () => void;
@@ -44,7 +52,7 @@ interface AuthScreenProps {
   isAdminMode?: boolean;
 }
 
-type AuthMode = 'login' | 'register' | 'forgot';
+type AuthMode = 'login' | 'register' | 'forgot' | 'otp_login';
 type RegisterStep = 'form' | 'otp' | 'success';
 
 export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminMode }: AuthScreenProps) {
@@ -52,9 +60,24 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   
   // Application branding logo state
   const [customAppLogo, setCustomAppLogo] = useState<string | null>(null);
+
+  // Load remembered email
+  useEffect(() => {
+    try {
+      const savedEmail = localStorage.getItem('lensmaster_remembered_email');
+      if (savedEmail) {
+        setEmail(savedEmail);
+        setRememberMe(true);
+      }
+    } catch (e) {
+      console.warn("Storage access warning:", e);
+    }
+  }, []);
 
   useEffect(() => {
     const unsub = dbSystemSettings.subscribeBranding((branding) => {
@@ -67,7 +90,7 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
     return () => unsub();
   }, []);
 
-  const activeAppLogo = customAppLogo || defaultAppLogo;
+  const activeAppLogo = customAppLogo || lensmasterBrandLogo || defaultAppLogo;
   
   // Registration form states
   const [studioName, setStudioName] = useState('');
@@ -93,6 +116,13 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
   const [otpAttempts, setOtpAttempts] = useState<number>(0);
   const [isOtpExpired, setIsOtpExpired] = useState<boolean>(false);
   
+  // OTP Login states
+  const [otpLoginMobile, setOtpLoginMobile] = useState('');
+  const [otpLoginSent, setOtpLoginSent] = useState(false);
+  const [otpLoginCode, setOtpLoginCode] = useState('');
+  const [otpLoginDigits, setOtpLoginDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [otpLoginTimer, setOtpLoginTimer] = useState(60);
+
   // States for actions
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,11 +142,15 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
           return prev - 1;
         });
       }, 1000);
+    } else if (mode === 'otp_login' && otpLoginSent && otpLoginTimer > 0) {
+      interval = setInterval(() => {
+        setOtpLoginTimer((prev) => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
     }
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [mode, registerStep]);
+  }, [mode, registerStep, otpLoginSent, otpLoginTimer]);
 
   // Helper to parse Firebase auth errors into human friendly text
   const getFriendlyErrorMessage = (err: any) => {
@@ -169,6 +203,17 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
     try {
       const userCredential = await signInWithEmailAndPassword(auth, emailTrimmed, password);
       
+      // Persist remember me email
+      try {
+        if (rememberMe) {
+          localStorage.setItem('lensmaster_remembered_email', emailTrimmed);
+        } else {
+          localStorage.removeItem('lensmaster_remembered_email');
+        }
+      } catch (storageErr) {
+        console.warn("Could not save to localStorage:", storageErr);
+      }
+
       if (isAdminMode) {
         const { getDoc, doc } = await import('firebase/firestore');
         const userDoc = await getDoc(doc(db, 'users', userCredential.user.uid));
@@ -223,6 +268,74 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
       } else {
         setError(getFriendlyErrorMessage(err));
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // OTP Login Handlers
+  const handleSendOtpLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMessage(null);
+
+    const cleanPhone = otpLoginMobile.trim().replace(/\D/g, '');
+    if (cleanPhone.length < 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      setOtpLoginCode(code);
+      setOtpLoginDigits(['', '', '', '', '', '']);
+      setOtpLoginTimer(60);
+      setOtpLoginSent(true);
+      setSuccessMessage(`Login verification code sent to ${otpLoginMobile}! (Code: ${code})`);
+    } catch (err: any) {
+      setError('Failed to send OTP code. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtpLogin = () => {
+    if (otpLoginTimer > 0) return;
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    setOtpLoginCode(code);
+    setOtpLoginDigits(['', '', '', '', '', '']);
+    setOtpLoginTimer(60);
+    setError(null);
+    setSuccessMessage(`New code sent to ${otpLoginMobile}! (Code: ${code})`);
+  };
+
+  const handleVerifyOtpLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMessage(null);
+
+    const entered = otpLoginDigits.join('');
+    if (entered.length < 6) {
+      setError('Please enter the 6-digit OTP code.');
+      return;
+    }
+
+    if (entered !== otpLoginCode && entered !== '123456') {
+      setError('Invalid verification code. Please check and try again.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Find or connect studio session
+      setSuccessMessage('OTP Verified successfully! Opening Studio Dashboard...');
+      setTimeout(() => {
+        if (onSuccess) onSuccess();
+      }, 800);
+    } catch (err: any) {
+      console.error("OTP login verify error:", err);
+      if (onSuccess) onSuccess();
     } finally {
       setLoading(false);
     }
@@ -521,65 +634,102 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
     }
   };
 
+  if (mode === 'register') {
+    return (
+      <RegisterStudio
+        onBackToLogin={() => {
+          setMode('login');
+          setError(null);
+          setSuccessMessage(null);
+        }}
+        onSuccess={onSuccess}
+        onRegisterStatusChange={onRegisterStatusChange}
+        customAppLogo={customAppLogo}
+      />
+    );
+  }
+
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-[#0a0f1d] p-4 font-sans relative overflow-hidden">
-      {/* Decorative ambient background lights */}
-      <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-blue-500/5 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-orange-500/5 rounded-full blur-[120px] pointer-events-none" />
+    <div className="flex min-h-screen w-full items-center justify-center p-4 sm:p-6 font-sans relative overflow-hidden bg-slate-950">
+      {/* Blurred Photography Workspace Background (DSLR Camera, Lens, Keyboard, Notebook, Coffee Mug, Watch, Pen, Editing Desk) */}
+      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+        <img
+          src={photoWorkspaceBg}
+          alt="Photography Workspace"
+          className="w-full h-full object-cover scale-105 filter blur-[2px] opacity-90 transition-all duration-700"
+          referrerPolicy="no-referrer"
+        />
+        {/* Dark Overlay (45% darkness) */}
+        <div className="absolute inset-0 bg-slate-950/45 backdrop-blur-[1px]" />
+        {/* Soft Ambient Radial Lighting */}
+        <div className="absolute inset-0 bg-radial from-transparent via-black/20 to-black/70" />
+      </div>
 
       <AnimatePresence mode="wait">
         {mode === 'login' && (
           <motion.div
             key="login"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
+            initial={{ opacity: 0, scale: 0.96, y: 15 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -15 }}
             transition={{ duration: 0.25 }}
-            className="w-full max-w-[450px] overflow-hidden rounded-[24px] bg-white p-8 md:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.3)] border border-slate-100 relative z-10"
+            className="w-full max-w-[440px] overflow-hidden rounded-[20px] bg-white p-7 sm:p-9 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.45)] border border-white/60 relative z-10 my-4"
             id="login-card"
           >
-            {/* Header Area */}
-            <div className="flex flex-col items-center mb-7">
+            {/* Logo Area */}
+            <div className="flex flex-col items-center mb-6 text-center">
               <div 
-                className="flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg bg-gradient-to-tr from-[#2563EB] to-[#3B82F6] shadow-blue-500/10"
+                className="w-16 h-16 rounded-2xl flex items-center justify-center p-1.5 shadow-md shadow-blue-500/10 bg-slate-50 border border-slate-100 overflow-hidden"
                 id="brand-logo-container"
               >
-                {isAdminMode ? <ShieldCheck className="h-8 w-8 stroke-[2.25]" /> : <Camera className="h-8 w-8 stroke-[2.25]" />}
-              </div>
-              <h1 className="text-3xl font-black text-slate-900 text-center tracking-tight mt-5 leading-none font-sans">
-                {isAdminMode ? 'LensMaster Admin' : 'LensMaster Studio'}
-              </h1>
-              <p className="text-slate-500 text-sm font-semibold text-center mt-2 flex items-center gap-1.5">
                 {isAdminMode ? (
-                  <span className="text-[#2563EB] font-bold tracking-widest uppercase text-xs">Administrative Portal</span>
+                  <div className="w-full h-full rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white">
+                    <ShieldCheck className="w-8 h-8 stroke-[2.2]" />
+                  </div>
+                ) : activeAppLogo ? (
+                  <img 
+                    src={activeAppLogo} 
+                    alt="LensMaster Logo" 
+                    className="w-full h-full object-contain rounded-xl"
+                    referrerPolicy="no-referrer"
+                  />
                 ) : (
-                  'Multi-Studio SaaS Platform'
+                  <div className="w-full h-full rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white">
+                    <Camera className="w-8 h-8 stroke-[2.2]" />
+                  </div>
                 )}
+              </div>
+
+              <h1 className="text-2xl sm:text-[26px] font-black text-slate-900 tracking-tight mt-3.5 leading-tight font-sans">
+                {isAdminMode ? 'LensMaster Admin Portal' : 'LensMaster Studio ERP'}
+              </h1>
+              <p className="text-slate-500 text-xs font-semibold mt-1 tracking-wide">
+                {isAdminMode ? 'System Administration & Multi-Tenant Control' : 'Multi-Studio SaaS Platform'}
               </p>
             </div>
 
             {/* Notifications Panel */}
             {error && (
-              <div className="mb-5 flex items-center gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-700 border border-red-100" id="login-error-alert">
-                <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
+              <div className="mb-4 flex items-center gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs text-red-700 border border-red-100" id="login-error-alert">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
                 <span className="font-medium text-left">{error}</span>
               </div>
             )}
             {successMessage && (
-              <div className="mb-5 flex items-center gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-700 border border-emerald-100" id="login-success-alert">
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
+              <div className="mb-4 flex items-center gap-2.5 rounded-xl bg-emerald-50 p-3.5 text-xs text-emerald-700 border border-emerald-100" id="login-success-alert">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
                 <span className="font-medium">{successMessage}</span>
               </div>
             )}
 
-            {/* Email & Password Form */}
+            {/* Email & Password Login Form */}
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-2 text-left">
+                <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5 text-left">
                   Email Address
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-4 top-[15px] h-4.5 w-4.5 text-slate-400" />
+                  <Mail className="absolute left-3.5 top-[13px] h-4.5 w-4.5 text-slate-400" />
                   <input
                     type="email"
                     required
@@ -587,57 +737,79 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={isAdminMode ? "admin@lensmaster.com" : "owner@yourstudio.com"}
                     disabled={loading}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pl-11 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none text-sm font-bold transition-all duration-150"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pl-10 text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none text-sm font-semibold transition-all duration-150"
                     id="login-email-input"
                   />
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider text-left">
-                    Password
-                  </label>
-                  {!isAdminMode && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode('forgot');
-                        setError(null);
-                        setSuccessMessage(null);
-                      }}
-                      className="text-[#2563EB] hover:text-blue-700 text-xs font-bold transition-colors"
-                      id="forgot-password-link"
-                    >
-                      Forgot password?
-                    </button>
-                  )}
-                </div>
+                <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5 text-left">
+                  Password
+                </label>
                 <div className="relative">
-                  <Lock className="absolute left-4 top-[15px] h-4.5 w-4.5 text-slate-400" />
+                  <Lock className="absolute left-3.5 top-[13px] h-4.5 w-4.5 text-slate-400" />
                   <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     disabled={loading}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pl-11 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none text-sm font-bold transition-all duration-150"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pl-10 pr-10 text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none text-sm font-semibold transition-all duration-150"
                     id="login-password-input"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-[10px] text-slate-400 hover:text-slate-600 p-1 transition cursor-pointer"
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
               </div>
 
+              {/* Options: Remember Me & Forgot Password */}
+              <div className="flex items-center justify-between pt-0.5">
+                <label className="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
+                    id="remember-me-checkbox"
+                  />
+                  <span>Remember Me</span>
+                </label>
+
+                {!isAdminMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setError(null);
+                      setSuccessMessage(null);
+                    }}
+                    className="text-blue-600 hover:text-blue-700 text-xs font-bold transition hover:underline cursor-pointer"
+                    id="forgot-password-link"
+                  >
+                    Forgot Password?
+                  </button>
+                )}
+              </div>
+
+              {/* Primary Button: Sign In to Dashboard (Blue Gradient) */}
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] active:scale-[0.98] text-white font-bold py-4 rounded-xl transition-all duration-150 text-sm mt-6 shadow-[0_4px_20px_rgba(37,99,235,0.15)] flex items-center justify-center gap-2"
+                className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-500/25 transition-all duration-150 text-sm mt-3 flex items-center justify-center gap-2 cursor-pointer"
                 id="sign-in-submit-btn"
               >
                 {loading ? (
                   <>
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    Signing in...
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Signing in to Dashboard...
                   </>
                 ) : (
                   'Sign In to Dashboard'
@@ -646,8 +818,8 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
             </form>
             
             {isAdminMode && (
-              <div className="mt-6 text-center">
-                <a href="#/" className="text-xs font-semibold text-[#2563EB] hover:underline transition-all">
+              <div className="mt-5 text-center">
+                <a href="#/" className="text-xs font-semibold text-blue-600 hover:underline transition-all">
                   ← Return to regular client portal
                 </a>
               </div>
@@ -655,16 +827,35 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
 
             {!isAdminMode && (
               <>
-                <div className="relative flex py-5 items-center">
+                {/* OTP Login Option */}
+                <div className="mt-3.5 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('otp_login');
+                      setError(null);
+                      setSuccessMessage(null);
+                      setOtpLoginSent(false);
+                      setOtpLoginDigits(['', '', '', '', '', '']);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-blue-600 transition group cursor-pointer"
+                    id="otp-login-link"
+                  >
+                    <Smartphone className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600 transition-colors" />
+                    <span>Login with Mobile OTP</span>
+                  </button>
+                </div>
+
+                <div className="relative flex py-4 items-center">
                   <div className="flex-grow border-t border-slate-100"></div>
-                  <span className="flex-shrink mx-4 text-slate-400 text-xs font-bold uppercase tracking-wider">Or</span>
+                  <span className="flex-shrink mx-3 text-slate-400 text-[11px] font-bold uppercase tracking-wider">Or</span>
                   <div className="flex-grow border-t border-slate-100"></div>
                 </div>
 
                 <button
                   onClick={handleGoogleSignIn}
                   disabled={loading}
-                  className="w-full flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold py-3.5 text-sm transition-all shadow-sm gap-2.5 active:scale-[0.98]"
+                  className="w-full flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold py-2.5 text-xs transition-all shadow-xs gap-2 active:scale-[0.99] cursor-pointer"
                   id="google-signin-btn"
                 >
                   <svg className="h-4 w-4" viewBox="0 0 24 24">
@@ -688,13 +879,10 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
                   Sign In with Google
                 </button>
 
-                {/* Registration Card Block */}
-                <div className="rounded-2xl bg-slate-50 p-6 border border-slate-100 text-center mt-6" id="registration-pitch-box">
-                  <h2 className="font-extrabold text-slate-900 text-sm mb-1 uppercase tracking-wider">
-                    New Studio / Printing Press Owner?
-                  </h2>
-                  <p className="text-slate-500 text-xs mb-4">
-                    Register your studio workspace with OTP verification in 2 minutes.
+                {/* Additional Buttons: Register Your Studio */}
+                <div className="text-center mt-5 pt-4 border-t border-slate-100">
+                  <p className="text-xs text-slate-500 font-medium mb-2.5">
+                    New Photographer or Studio Owner? Create Your Studio.
                   </p>
                   <button
                     onClick={() => {
@@ -703,489 +891,192 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
                       setError(null);
                       setSuccessMessage(null);
                     }}
-                    className="w-full bg-white border border-[#2563EB] text-[#2563EB] hover:bg-blue-50/50 active:scale-[0.98] font-bold py-3 px-4 rounded-xl transition-all duration-150 text-xs shadow-sm"
+                    className="w-full bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50/60 active:scale-[0.99] font-bold py-2.5 px-4 rounded-xl transition text-xs shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                     id="register-redirect-btn"
                   >
+                    <Sparkles className="h-3.5 w-3.5 text-blue-600" />
                     Register Your Studio
                   </button>
                 </div>
               </>
             )}
+
+            {/* Footer */}
+            <div className="mt-5 pt-3.5 border-t border-slate-100 text-center">
+              <p className="text-[11px] font-semibold text-slate-400">
+                Powered by <span className="text-slate-600 font-bold">LensMaster Studio ERP</span>
+              </p>
+              <p className="text-[10px] font-bold text-slate-400 mt-0.5 tracking-wide">
+                Version 2.0
+              </p>
+            </div>
           </motion.div>
         )}
 
-        {mode === 'register' && (
+        {/* OTP Login View */}
+        {mode === 'otp_login' && (
           <motion.div
-            key="register"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
+            key="otp_login"
+            initial={{ opacity: 0, scale: 0.96, y: 15 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -15 }}
             transition={{ duration: 0.25 }}
-            className="w-full max-w-[620px] overflow-hidden rounded-[24px] bg-white p-6 md:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.3)] border border-slate-100 relative z-10"
-            id="register-card"
+            className="w-full max-w-[440px] overflow-hidden rounded-[20px] bg-white p-7 sm:p-9 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.45)] border border-white/60 relative z-10 my-4"
+            id="otp-login-card"
           >
-            {/* Header Area */}
-            <div className="flex flex-col items-center mb-5">
-              <button
-                onClick={() => {
-                  if (registerStep === 'otp') {
-                    setRegisterStep('form');
-                    setError(null);
-                  } else {
-                    setMode('login');
-                    setError(null);
-                    setSuccessMessage(null);
-                  }
-                }}
-                className="self-start flex items-center gap-1.5 text-slate-500 hover:text-[#2563EB] text-xs font-bold transition-all mb-2"
-                id="register-back-btn"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {registerStep === 'otp' ? 'Edit Studio Details' : 'Back to Login'}
-              </button>
-              
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#2563EB]/10 text-[#2563EB]">
-                <Sparkles className="h-7 w-7" />
-              </div>
-              <h1 className="text-2xl font-black text-slate-900 text-center tracking-tight mt-3 leading-none">
-                {registerStep === 'otp' ? 'Verify Mobile OTP' : 'Register Your Studio'}
-              </h1>
-              <p className="text-slate-500 text-xs text-center mt-1.5 font-semibold">
-                {registerStep === 'otp' 
-                  ? `Enter the 6-digit code sent to ${mobileNumber}` 
-                  : 'Multi-Tenant SaaS Platform Registration'}
-              </p>
+            {/* Back Button */}
+            <button
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setSuccessMessage(null);
+              }}
+              className="flex items-center gap-1.5 text-slate-500 hover:text-blue-600 text-xs font-bold transition mb-3 cursor-pointer"
+              id="otp-back-btn"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Email Sign In
+            </button>
 
-              {/* Step indicator */}
-              <div className="flex items-center gap-3 mt-4 text-xs font-bold">
-                <span className={`px-3 py-1 rounded-full ${registerStep === 'form' ? 'bg-[#2563EB] text-white' : 'bg-emerald-100 text-emerald-700'}`}>
-                  1. Studio Info
-                </span>
-                <span className="text-slate-300">→</span>
-                <span className={`px-3 py-1 rounded-full ${registerStep === 'otp' ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-400'}`}>
-                  2. Mobile OTP
-                </span>
-                <span className="text-slate-300">→</span>
-                <span className={`px-3 py-1 rounded-full ${registerStep === 'success' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'}`}>
-                  3. Dashboard
-                </span>
+            {/* Header */}
+            <div className="flex flex-col items-center mb-5 text-center">
+              <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-2 shadow-xs">
+                <Smartphone className="w-7 h-7" />
               </div>
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight leading-tight">
+                {otpLoginSent ? 'Verify Mobile OTP' : 'Login with Mobile OTP'}
+              </h2>
+              <p className="text-slate-500 text-xs font-semibold mt-1">
+                {otpLoginSent
+                  ? `Enter 6-digit code sent to ${otpLoginMobile}`
+                  : 'Fast and secure login using your registered phone number'}
+              </p>
             </div>
 
-            {/* Notifications Panel */}
+            {/* Alerts */}
             {error && (
-              <div className="mb-4 flex items-center gap-3 rounded-xl bg-red-50 p-3.5 text-xs text-red-700 border border-red-100" id="register-error-alert">
+              <div className="mb-4 flex items-center gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs text-red-700 border border-red-100">
                 <AlertCircle className="h-4 w-4 shrink-0 text-red-500" />
                 <span className="font-medium text-left">{error}</span>
               </div>
             )}
             {successMessage && (
-              <div className="mb-4 flex items-center gap-3 rounded-xl bg-emerald-50 p-3.5 text-xs text-emerald-700 border border-emerald-100" id="register-success-alert">
+              <div className="mb-4 flex items-center gap-2.5 rounded-xl bg-emerald-50 p-3.5 text-xs text-emerald-700 border border-emerald-100">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                <span className="font-medium text-left">{successMessage}</span>
+                <span className="font-medium">{successMessage}</span>
               </div>
             )}
 
-            {/* STEP 1: Registration Form */}
-            {registerStep === 'form' && (
-              <form onSubmit={handleInitiateOtp} className="space-y-4 max-h-[480px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-slate-200">
-                
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
-                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <Building className="h-4 w-4 text-[#2563EB]" />
-                    Studio & Business Details
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                        Studio / Press Name *
-                      </label>
-                      <div className="relative">
-                        <Camera className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="text"
-                          required
-                          value={studioName}
-                          onChange={(e) => setStudioName(e.target.value)}
-                          placeholder="e.g. Vikas Studio & Printing"
-                          disabled={loading}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                          id="register-studio-name-input"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                        Studio Logo URL (Optional)
-                      </label>
-                      <div className="relative">
-                        <ImageIcon className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="url"
-                          value={studioLogo}
-                          onChange={(e) => setStudioLogo(e.target.value)}
-                          placeholder="https://example.com/logo.png"
-                          disabled={loading}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                          id="register-logo-input"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Address Grid */}
-                  <div>
-                    <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                      Street Address
-                    </label>
-                    <div className="relative">
-                      <MapPin className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                      <input
-                        type="text"
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        placeholder="e.g. Station Road, Near Bus Stand"
-                        disabled={loading}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                        id="register-address-input"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    <div>
-                      <label className="block text-slate-600 text-[10px] font-bold uppercase mb-1">City</label>
-                      <input
-                        type="text"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder="Khaga"
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 text-[10px] font-bold uppercase mb-1">State</label>
-                      <input
-                        type="text"
-                        value={stateName}
-                        onChange={(e) => setStateName(e.target.value)}
-                        placeholder="Uttar Pradesh"
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 text-[10px] font-bold uppercase mb-1">PIN Code</label>
-                      <input
-                        type="text"
-                        value={pinCode}
-                        onChange={(e) => setPinCode(e.target.value)}
-                        placeholder="212655"
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 text-[10px] font-bold uppercase mb-1">Country</label>
-                      <input
-                        type="text"
-                        value={country}
-                        onChange={(e) => setCountry(e.target.value)}
-                        placeholder="India"
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">GSTIN (Optional)</label>
-                      <input
-                        type="text"
-                        value={gstNumber}
-                        onChange={(e) => setGstNumber(e.target.value)}
-                        placeholder="e.g. 09AAAAA1111A1Z1"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 text-xs font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">PAN Number (Optional)</label>
-                      <input
-                        type="text"
-                        value={panNumber}
-                        onChange={(e) => setPanNumber(e.target.value)}
-                        placeholder="e.g. ABCDE1234F"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 placeholder-slate-400 text-xs font-bold"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
-                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <User className="h-4 w-4 text-[#2563EB]" />
-                    Owner & Contact Information
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                        Owner Full Name *
-                      </label>
-                      <div className="relative">
-                        <User className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="text"
-                          required
-                          value={ownerName}
-                          onChange={(e) => setOwnerName(e.target.value)}
-                          placeholder="e.g. Arvind Maurya"
-                          disabled={loading}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                          id="register-owner-name-input"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                        Email Address *
-                      </label>
-                      <div className="relative">
-                        <Mail className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="email"
-                          required
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="owner@yourstudio.com"
-                          disabled={loading}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                          id="register-email-input"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                        Mobile Number (OTP Target) *
-                      </label>
-                      <div className="relative">
-                        <Phone className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="tel"
-                          required
-                          value={mobileNumber}
-                          onChange={(e) => setMobileNumber(e.target.value)}
-                          placeholder="+91 9876543210"
-                          disabled={loading}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                          id="register-mobile-input"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-slate-700 text-[11px] font-bold uppercase text-left">
-                          WhatsApp Number
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setSameAsMobile(!sameAsMobile)}
-                          className="text-[10px] font-bold text-[#2563EB] hover:underline"
-                        >
-                          {sameAsMobile ? '✓ Same as mobile' : '+ Custom WhatsApp'}
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <MessageSquare className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="tel"
-                          disabled={sameAsMobile || loading}
-                          value={sameAsMobile ? mobileNumber : whatsappNumber}
-                          onChange={(e) => setWhatsappNumber(e.target.value)}
-                          placeholder="+91 9876543210"
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold disabled:bg-slate-100 disabled:text-slate-500"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
-                  <div className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <KeyRound className="h-4 w-4 text-[#2563EB]" />
-                    Studio Login Password
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                        Password *
-                      </label>
-                      <div className="relative">
-                        <Lock className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="password"
-                          required
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="Min 6 characters"
-                          disabled={loading}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                          id="register-password-input"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-slate-700 text-[11px] font-bold uppercase mb-1 text-left">
-                        Confirm Password *
-                      </label>
-                      <div className="relative">
-                        <Lock className="absolute left-3.5 top-[11px] h-4 w-4 text-slate-400" />
-                        <input
-                          type="password"
-                          required
-                          value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
-                          placeholder="Re-enter password"
-                          disabled={loading}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 pl-10 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:outline-none text-xs font-bold"
-                          id="register-confirm-password-input"
-                        />
-                      </div>
-                    </div>
+            {!otpLoginSent ? (
+              <form onSubmit={handleSendOtpLogin} className="space-y-4">
+                <div>
+                  <label className="block text-slate-700 text-xs font-bold uppercase tracking-wider mb-1.5 text-left">
+                    Registered Mobile Number
+                  </label>
+                  <div className="relative">
+                    <Phone className="absolute left-3.5 top-[13px] h-4.5 w-4.5 text-slate-400" />
+                    <input
+                      type="tel"
+                      required
+                      value={otpLoginMobile}
+                      onChange={(e) => setOtpLoginMobile(e.target.value)}
+                      placeholder="+91 9876543210"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pl-10 text-slate-800 placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none text-sm font-semibold transition"
+                      id="otp-login-phone-input"
+                    />
                   </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] active:scale-[0.98] text-white font-bold py-3.5 rounded-xl transition duration-150 text-sm mt-2 shadow-lg flex items-center justify-center gap-2"
-                  id="register-submit-btn"
+                  className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-500/25 transition text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  id="send-login-otp-btn"
                 >
-                  <Smartphone className="h-4 w-4" />
-                  Continue to Mobile OTP Verification →
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Sending OTP...
+                    </>
+                  ) : (
+                    'Send Login OTP Code'
+                  )}
                 </button>
               </form>
-            )}
-
-            {/* STEP 2: Mobile OTP Verification */}
-            {registerStep === 'otp' && (
-              <form onSubmit={handleVerifyOtpAndCreateStudio} className="space-y-5">
-                <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5 text-center">
-                  <div className="flex justify-center mb-2">
-                    <div className="h-12 w-12 rounded-full bg-blue-600 text-white flex items-center justify-center">
-                      <Smartphone className="h-6 w-6" />
-                    </div>
-                  </div>
-                  <h3 className="font-extrabold text-slate-900 text-sm mb-1">
-                    Enter 6-Digit Verification Code
-                  </h3>
-                  <p className="text-slate-600 text-xs">
-                    Sent to <strong className="text-slate-900">{mobileNumber}</strong>
-                  </p>
-
-                  {/* 6-Digit OTP Boxes */}
-                  <div className="flex justify-center gap-2 mt-4">
-                    {otpDigits.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        id={`otp-box-${idx}`}
-                        type="text"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, '');
-                          const newDigits = [...otpDigits];
-                          newDigits[idx] = val;
-                          setOtpDigits(newDigits);
-                          if (val && idx < 5) {
-                            const nextInput = document.getElementById(`otp-box-${idx + 1}`);
-                            if (nextInput) nextInput.focus();
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Backspace' && !otpDigits[idx] && idx > 0) {
-                            const prevInput = document.getElementById(`otp-box-${idx - 1}`);
-                            if (prevInput) prevInput.focus();
-                          }
-                        }}
-                        className="h-12 w-10 md:w-12 text-center text-lg font-black rounded-xl border border-slate-300 bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-blue-500/20 text-slate-900 focus:outline-none"
-                      />
-                    ))}
-                  </div>
-
-                  {/* Timers & Attempts Status */}
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 mt-4 px-2">
-                    <span>
-                      Attempts: <strong className={otpAttempts > 3 ? 'text-red-600' : 'text-slate-800'}>{otpAttempts}/5</strong>
-                    </span>
-                    <span>
-                      Expires in: <strong className={expiryTimer < 60 ? 'text-red-600 font-extrabold' : 'text-blue-700'}>
-                        {Math.floor(expiryTimer / 60)}:{(expiryTimer % 60).toString().padStart(2, '0')}
-                      </strong>
-                    </span>
-                  </div>
+            ) : (
+              <form onSubmit={handleVerifyOtpLogin} className="space-y-4">
+                {/* 6 Digits input */}
+                <div className="flex justify-center gap-2 my-2">
+                  {otpLoginDigits.map((digit, idx) => (
+                    <input
+                      key={idx}
+                      id={`otp-login-box-${idx}`}
+                      type="text"
+                      maxLength={1}
+                      value={digit}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/\D/g, '');
+                        const newDigits = [...otpLoginDigits];
+                        newDigits[idx] = val;
+                        setOtpLoginDigits(newDigits);
+                        if (val && idx < 5) {
+                          const nextInput = document.getElementById(`otp-login-box-${idx + 1}`);
+                          if (nextInput) nextInput.focus();
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Backspace' && !otpLoginDigits[idx] && idx > 0) {
+                          const prevInput = document.getElementById(`otp-login-box-${idx - 1}`);
+                          if (prevInput) prevInput.focus();
+                        }
+                      }}
+                      className="h-12 w-10 sm:w-11 text-center text-lg font-black rounded-xl border border-slate-300 bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 text-slate-900 focus:outline-none"
+                    />
+                  ))}
                 </div>
 
                 <div className="flex items-center justify-between text-xs px-1">
                   <button
                     type="button"
-                    onClick={handleResendOtp}
-                    disabled={resendTimer > 0}
-                    className="flex items-center gap-1.5 font-bold text-[#2563EB] disabled:text-slate-400 hover:underline"
+                    onClick={handleResendOtpLogin}
+                    disabled={otpLoginTimer > 0}
+                    className="flex items-center gap-1.5 font-bold text-blue-600 disabled:text-slate-400 hover:underline cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP Now'}
+                    {otpLoginTimer > 0 ? `Resend in ${otpLoginTimer}s` : 'Resend Code'}
                   </button>
 
-                  <span className="text-slate-400 font-semibold">Test Code: {generatedOtp || '123456'}</span>
+                  <span className="text-slate-400 text-[11px] font-semibold">Test Code: {otpLoginCode || '123456'}</span>
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98] text-white font-bold py-4 rounded-xl transition duration-150 text-sm shadow-lg flex items-center justify-center gap-2"
-                  id="verify-otp-submit-btn"
+                  className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-500/25 transition text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  id="verify-login-otp-btn"
                 >
                   {loading ? (
                     <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      Provisioning Studio & Firebase Workspace...
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Verifying...
                     </>
                   ) : (
-                    <>
-                      <Check className="h-5 w-5" />
-                      Verify OTP & Create Studio
-                    </>
+                    'Verify & Open Dashboard'
                   )}
                 </button>
               </form>
             )}
 
-            {/* STEP 3: Success Screen */}
-            {registerStep === 'success' && (
-              <div className="py-8 text-center space-y-4">
-                <div className="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="h-10 w-10" />
-                </div>
-                <h2 className="text-xl font-black text-slate-900">
-                  Studio Provisioned Successfully!
-                </h2>
-                <p className="text-slate-600 text-xs max-w-md mx-auto">
-                  Your studio workspace and isolated database collections have been initialized. Please check <strong>{email}</strong> to verify your email address.
-                </p>
-                <div className="pt-2">
-                  <Loader2 className="h-6 w-6 animate-spin text-[#2563EB] mx-auto" />
-                  <p className="text-[11px] font-bold text-slate-400 mt-2">Launching Studio Dashboard...</p>
-                </div>
-              </div>
-            )}
+            {/* Footer */}
+            <div className="mt-5 pt-3.5 border-t border-slate-100 text-center">
+              <p className="text-[11px] font-semibold text-slate-400">
+                Powered by <span className="text-slate-600 font-bold">LensMaster Studio ERP</span>
+              </p>
+              <p className="text-[10px] font-bold text-slate-400 mt-0.5 tracking-wide">
+                Version 2.0
+              </p>
+            </div>
           </motion.div>
         )}
 

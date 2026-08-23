@@ -15,7 +15,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage } from '../types';
+import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus } from '../types';
 
 /**
  * Utility function to recursively strip keys with `undefined` values from an object.
@@ -92,8 +92,38 @@ export const dbCustomers = {
     const studioId = getStudioIdOrThrow();
     const colRef = collection(db, 'studios', studioId, 'customers');
     const newDocRef = doc(colRef); // Generate unique ID client-side
+
+    let generatedCustomId = customer.customerId;
+    if (!generatedCustomId) {
+      try {
+        const snap = await getDocs(colRef);
+        let maxNum = 0;
+        snap.forEach((d) => {
+          if (d.id === '_init') return;
+          const data = d.data() as Customer;
+          if (data.customerId && typeof data.customerId === 'string' && data.customerId.startsWith('CUS-')) {
+            const num = parseInt(data.customerId.replace('CUS-', ''), 10);
+            if (!isNaN(num) && num > maxNum) {
+              maxNum = num;
+            }
+          }
+        });
+        if (maxNum === 0) {
+          let count = 0;
+          snap.forEach((d) => {
+            if (d.id !== '_init') count++;
+          });
+          maxNum = count;
+        }
+        generatedCustomId = `CUS-${String(maxNum + 1).padStart(4, '0')}`;
+      } catch (err) {
+        generatedCustomId = `CUS-${String(Math.floor(1000 + Math.random() * 9000))}`;
+      }
+    }
+
     const fullCustomer: Customer = {
       ...customer,
+      customerId: generatedCustomId,
       id: newDocRef.id,
       createdAt: new Date().toISOString(),
     };
@@ -105,6 +135,56 @@ export const dbCustomers = {
       handleFirestoreError(error, OperationType.CREATE, `studios/${studioId}/customers/${newDocRef.id}`);
       throw error;
     }
+  },
+
+  findOrCreateByPhone: async (customerData: {
+    name: string;
+    phone: string;
+    whatsappNumber?: string;
+    email?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    notes?: string;
+  }): Promise<{ id: string; customerId?: string; isNew: boolean }> => {
+    const studioId = getStudioIdOrThrow();
+    const colRef = collection(db, 'studios', studioId, 'customers');
+    
+    // Normalize phone (strip spaces, dashes)
+    const cleanPhone = (customerData.phone || '').trim().replace(/[^0-9]/g, '');
+    
+    if (cleanPhone) {
+      try {
+        const snap = await getDocs(colRef);
+        for (const d of snap.docs) {
+          if (d.id === '_init') continue;
+          const data = d.data() as Customer;
+          const docPhone = (data.phone || '').trim().replace(/[^0-9]/g, '');
+          if (docPhone && (docPhone === cleanPhone || docPhone.slice(-10) === cleanPhone.slice(-10))) {
+            // Existing customer found - return existing reference
+            return { id: d.id, customerId: data.customerId, isNew: false };
+          }
+        }
+      } catch (e) {
+        console.warn('Error checking existing customer by phone:', e);
+      }
+    }
+
+    // Not found, create new customer
+    const newId = await dbCustomers.add({
+      name: customerData.name || 'Valued Customer',
+      phone: customerData.phone || '',
+      whatsappNumber: customerData.whatsappNumber || customerData.phone || '',
+      email: customerData.email || '',
+      address: customerData.address || '',
+      city: customerData.city || '',
+      state: customerData.state || '',
+      pincode: customerData.pincode || '',
+      notes: customerData.notes || '',
+    });
+
+    return { id: newId, isNew: true };
   },
 
   update: async (id: string, customer: Partial<Customer>): Promise<void> => {
@@ -193,6 +273,47 @@ export const dbBookings = {
     }
   },
 
+  updateStatus: async (
+    id: string,
+    newStatus: BookingStatus,
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<Booking>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'bookings', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as Booking) : null;
+      const fromStatus = existingData?.status;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newStatus,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      const updates: Partial<Booking> = {
+        status: newStatus,
+        updatedAt: now,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      await updateDoc(docRef, cleanUndefined(updates));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/bookings/${id}`);
+      throw error;
+    }
+  },
+
   delete: async (id: string): Promise<void> => {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'bookings', id);
@@ -255,7 +376,54 @@ export const dbInvoices = {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'invoices', id);
     try {
-      await updateDoc(docRef, cleanUndefined({ ...invoice }));
+      await updateDoc(docRef, cleanUndefined({ ...invoice, updatedAt: new Date().toISOString() }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/invoices/${id}`);
+      throw error;
+    }
+  },
+
+  updateStatus: async (
+    id: string,
+    newStatus: string,
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<Invoice>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'invoices', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as Invoice) : null;
+      const fromStatus = existingData?.status || existingData?.paymentStatus;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newStatus,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      let paymentStatus: PaymentStatus = existingData?.paymentStatus || 'unpaid';
+      if (['paid', 'unpaid', 'partially_paid', 'draft', 'overdue', 'cancelled'].includes(newStatus)) {
+        paymentStatus = newStatus as PaymentStatus;
+      }
+
+      const updates: Partial<Invoice> = {
+        status: newStatus as any,
+        paymentStatus,
+        updatedAt: now,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      await updateDoc(docRef, cleanUndefined(updates));
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/invoices/${id}`);
       throw error;
@@ -475,6 +643,47 @@ export const dbEmployees = {
     }
   },
 
+  updateStatus: async (
+    id: string,
+    newStatus: Employee['status'],
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<Employee>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'employees', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as Employee) : null;
+      const fromStatus = existingData?.status;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newStatus,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      const updates: Partial<Employee> = {
+        status: newStatus,
+        updatedAt: now,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      await updateDoc(docRef, cleanUndefined(updates));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/employees/${id}`);
+      throw error;
+    }
+  },
+
   delete: async (id: string): Promise<void> => {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'employees', id);
@@ -543,6 +752,47 @@ export const dbTeams = {
         ...team,
         updatedAt: new Date().toISOString(),
       }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/teams/${id}`);
+      throw error;
+    }
+  },
+
+  updateAvailability: async (
+    id: string,
+    newAvailability: Team['availability'],
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<Team>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'teams', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as Team) : null;
+      const fromStatus = existingData?.availability;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newAvailability,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      const updates: Partial<Team> = {
+        availability: newAvailability,
+        updatedAt: now,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      await updateDoc(docRef, cleanUndefined(updates));
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/teams/${id}`);
       throw error;
@@ -1032,6 +1282,53 @@ export const dbInquiries = {
     }
   },
 
+  updateStatus: async (
+    id: string,
+    newStatus: InquiryStatus,
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<Inquiry>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'inquiries', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as Inquiry) : null;
+      const fromStatus = existingData?.status;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newStatus,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      const updates: Partial<Inquiry> = {
+        status: newStatus,
+        updatedAt: now,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      if (newStatus === 'follow_up' && !updates.followUpDate && !existingData?.followUpDate) {
+        const d = new Date();
+        d.setDate(d.getDate() + 2);
+        updates.followUpDate = d.toISOString().split('T')[0];
+      }
+
+      await updateDoc(docRef, cleanUndefined(updates));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/inquiries/${id}`);
+      throw error;
+    }
+  },
+
   delete: async (id: string): Promise<void> => {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'inquiries', id);
@@ -1103,6 +1400,47 @@ export const dbQuotations = {
         ...quotation,
         updatedAt: new Date().toISOString(),
       }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/quotations/${id}`);
+      throw error;
+    }
+  },
+
+  updateStatus: async (
+    id: string,
+    newStatus: QuotationStatus,
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<Quotation>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'quotations', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as Quotation) : null;
+      const fromStatus = existingData?.status;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newStatus,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      const updates: Partial<Quotation> = {
+        status: newStatus,
+        updatedAt: now,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      await updateDoc(docRef, cleanUndefined(updates));
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/quotations/${id}`);
       throw error;
@@ -1186,6 +1524,47 @@ export const dbOrders = {
     }
   },
 
+  updateStatus: async (
+    id: string,
+    newStatus: any,
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<WorkOrder>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'orders', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as WorkOrder) : null;
+      const fromStatus = existingData?.status;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newStatus,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      const updates: Partial<WorkOrder> = {
+        status: newStatus,
+        updatedAt: now,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      await updateDoc(docRef, cleanUndefined(updates));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/orders/${id}`);
+      throw error;
+    }
+  },
+
   delete: async (id: string): Promise<void> => {
     const studioId = getStudioIdOrThrow();
     const docRef = doc(db, 'studios', studioId, 'orders', id);
@@ -1242,6 +1621,46 @@ export const dbPayments = {
       return newDocRef.id;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `studios/${studioId}/payments/${newDocRef.id}`);
+      throw error;
+    }
+  },
+
+  updateStatus: async (
+    id: string,
+    newStatus: any,
+    updatedBy: string = 'Studio Admin',
+    notes?: string,
+    extraFields?: Partial<PaymentRecord>
+  ): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'payments', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      const existingData = snap.exists() ? (snap.data() as PaymentRecord) : null;
+      const fromStatus = existingData?.status || existingData?.paymentType;
+      const history = existingData?.history ? [...existingData.history] : [];
+
+      const historyEntry: StatusHistoryItem = {
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus,
+        toStatus: newStatus,
+        timestamp: now,
+        updatedBy,
+        notes,
+      };
+      history.push(historyEntry);
+
+      const updates: Partial<PaymentRecord> = {
+        status: newStatus,
+        updatedBy,
+        history,
+        ...extraFields,
+      };
+
+      await updateDoc(docRef, cleanUndefined(updates));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/payments/${id}`);
       throw error;
     }
   },

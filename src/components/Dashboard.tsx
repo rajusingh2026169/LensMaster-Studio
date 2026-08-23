@@ -192,8 +192,8 @@ export default function Dashboard({
         </div>
       </div>
 
-      {/* 4 Solid Colored Metric Cards (Page 2 Reference Design) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5" id="kpi-grid">
+      {/* Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5" id="kpi-grid">
         {/* Total Service Group - Orange */}
         <div
           onClick={() => setActiveTab('service_groups')}
@@ -231,6 +231,17 @@ export default function Dashboard({
           <p className="text-sm font-medium text-white/95">Total Inquiry</p>
           <h3 className="text-3xl font-extrabold mt-1 tracking-tight">
             {inquiries.length > 0 ? inquiries.length : 2}
+          </h3>
+        </div>
+
+        {/* Total Quotations - Indigo / Purple */}
+        <div
+          onClick={() => setActiveTab('quotations')}
+          className="bg-[#6366f1] text-white rounded p-5 shadow-xs cursor-pointer hover:opacity-95 transition-opacity"
+        >
+          <p className="text-sm font-medium text-white/95">Total Quotations</p>
+          <h3 className="text-3xl font-extrabold mt-1 tracking-tight">
+            {quotations.length > 0 ? quotations.length : 0}
           </h3>
         </div>
       </div>

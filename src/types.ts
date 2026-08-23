@@ -1,15 +1,41 @@
 export interface Customer {
   id: string;
+  customerId?: string; // Auto-generated ID e.g. CUS-0001
   name: string;
   phone: string;
+  whatsappNumber?: string;
   email?: string;
   address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  notes?: string;
   createdAt: string; // ISO String
+}
+
+export interface StatusHistoryItem {
+  id?: string;
+  fromStatus?: string;
+  toStatus: string;
+  timestamp: string; // ISO String
+  updatedBy: string; // user email / name
+  notes?: string;
 }
 
 export type JobType = 'studio_shoot' | 'printing_press';
 
-export type BookingStatus = 'pending' | 'designing' | 'printing' | 'completed' | 'delivered' | 'cancelled';
+export type BookingStatus = 
+  | 'pending' 
+  | 'assigned' 
+  | 'shooting_started' 
+  | 'editing' 
+  | 'album_designing' 
+  | 'printing' 
+  | 'ready_for_delivery' 
+  | 'delivered' 
+  | 'cancelled'
+  | 'designing'
+  | 'completed';
 
 export type EmployeeRole = 
   | 'photographer' 
@@ -46,10 +72,12 @@ export interface Employee {
   skills: string[]; // e.g. ['Portrait', 'Drone', 'Lighting']
   experience: string; // e.g. '5 Years'
   salary: number;
-  status: 'available' | 'busy' | 'leave';
+  status: 'available' | 'assigned' | 'busy' | 'leave' | 'on_leave' | 'offline';
   employeeStatus?: 'Active' | 'Inactive';
   assignedTeamId?: string;
   assignedTeamName?: string;
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
   updatedAt: string; // ISO String
 }
@@ -63,7 +91,9 @@ export interface Team {
   memberNames?: string[];
   mobileNumber: string;
   status: 'active' | 'inactive';
-  availability: 'available' | 'busy';
+  availability: 'available' | 'busy' | 'on_event' | 'on_leave';
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
   updatedAt: string; // ISO String
 }
@@ -141,6 +171,8 @@ export interface Booking {
   requirements?: CustomerRequirements;
   assignment?: TeamAssignment;
   progress?: OrderProgress;
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
   updatedAt: string; // ISO String
 }
@@ -166,7 +198,8 @@ export interface InvoiceItem {
   total: number;
 }
 
-export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid';
+export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid' | 'draft' | 'overdue' | 'cancelled';
+export type InvoiceStatus = 'draft' | 'unpaid' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled';
 export type PaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer';
 
 export interface Invoice {
@@ -182,9 +215,14 @@ export interface Invoice {
   grandTotal: number;
   paidAmount: number;
   paymentStatus: PaymentStatus;
+  status?: InvoiceStatus;
   paymentMethod?: PaymentMethod;
   invoiceDate: string; // YYYY-MM-DD
+  dueDate?: string; // YYYY-MM-DD
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
+  updatedAt?: string;
 }
 
 export type ExpenseCategory = 'rent' | 'electricity' | 'materials' | 'labor' | 'misc';
@@ -249,6 +287,8 @@ export interface Inquiry {
   status: InquiryStatus;
   followUpDate?: string; // YYYY-MM-DD
   followUpNotes?: string;
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
   updatedAt: string; // ISO String
 }
@@ -265,7 +305,7 @@ export interface QuotationItem {
   total: number;
 }
 
-export type QuotationStatus = 'draft' | 'sent' | 'viewed' | 'approved' | 'rejected' | 'expired' | 'converted_to_booking';
+export type QuotationStatus = 'draft' | 'sent' | 'viewed' | 'approved' | 'rejected' | 'expired' | 'converted_to_booking' | 'converted';
 
 export interface QuotationFollowUp {
   id: string;
@@ -301,9 +341,13 @@ export interface Quotation {
   convertedBookingId?: string;
   digitalSignatureUrl?: string;
   watermarkText?: string;
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
   updatedAt: string; // ISO String
 }
+
+export type PaymentRecordStatus = 'advance_received' | 'partial_payment' | 'fully_paid' | 'refund' | 'advance' | 'partial' | 'full';
 
 export interface PaymentRecord {
   id: string;
@@ -313,10 +357,13 @@ export interface PaymentRecord {
   customerName: string;
   amount: number;
   paymentType: 'advance' | 'partial' | 'full';
+  status?: PaymentRecordStatus;
   paymentMethod: PaymentMethod;
   transactionRef?: string;
   paymentDate: string; // YYYY-MM-DD
   notes?: string;
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
 }
 
@@ -334,8 +381,10 @@ export interface WorkOrder {
   items: QuotationItem[];
   assignment?: TeamAssignment;
   progress: OrderProgress;
-  status: 'scheduled' | 'in_production' | 'completed' | 'delivered';
+  status: 'scheduled' | 'in_production' | 'completed' | 'delivered' | BookingStatus;
   deliveryDate?: string;
+  updatedBy?: string;
+  history?: StatusHistoryItem[];
   createdAt: string; // ISO String
   updatedAt: string; // ISO String
 }

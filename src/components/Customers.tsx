@@ -9,438 +9,802 @@ import {
   Calendar, 
   Trash2, 
   Edit, 
-  Camera, 
   Plus, 
-  X,
-  Printer,
-  Download 
+  X, 
+  Eye, 
+  MessageSquare, 
+  Copy, 
+  Check, 
+  FileText, 
+  Clock, 
+  DollarSign, 
+  AlertCircle,
+  ShoppingBag,
+  ExternalLink,
+  Users,
+  ChevronRight
 } from 'lucide-react';
-import { Customer } from '../types';
+import { Customer, Booking, WorkOrder, Invoice } from '../types';
 import { dbCustomers } from '../services/dbService';
-import { printElement, downloadElementAsPDF } from '../utils/printPdfUtils';
 import { useToast } from './Toast';
 
 interface CustomersProps {
   customers: Customer[];
+  bookings?: Booking[];
+  orders?: WorkOrder[];
+  invoices?: Invoice[];
+  studioProfile?: any;
   onBookForCustomer: (customer: Customer) => void;
 }
 
-export default function Customers({ customers, onBookForCustomer }: CustomersProps) {
+export default function Customers({ 
+  customers, 
+  bookings = [], 
+  orders = [], 
+  invoices = [], 
+  studioProfile,
+  onBookForCustomer 
+}: CustomersProps) {
   const { showSuccess, showError } = useToast();
+
+  // Search and Filter
   const [searchQuery, setSearchQuery] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // Modals
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [viewingCustomer, setViewingCustomer] = useState<Customer | null>(null);
 
   // Form State
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [address, setAddress] = useState('');
+  const [formName, setFormName] = useState('');
+  const [formPhone, setFormPhone] = useState('');
+  const [formWhatsapp, setFormWhatsapp] = useState('');
+  const [formEmail, setFormEmail] = useState('');
+  const [formAddress, setFormAddress] = useState('');
+  const [formCity, setFormCity] = useState('');
+  const [formState, setFormState] = useState('');
+  const [formPincode, setFormPincode] = useState('');
+  const [formNotes, setFormNotes] = useState('');
+  const [sameAsMobile, setSameAsMobile] = useState(false);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [activePrintCustomer, setActivePrintCustomer] = useState<Customer | null>(null);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const handlePrintCustomer = (customer: Customer) => {
-    setActivePrintCustomer(customer);
-    setTimeout(() => {
-      const success = printElement('printableCustomerDetails', `Customer-${customer.name.replace(/\s+/g, '_')}`);
-      if (success) {
-        showSuccess(`Printing Client Profile for "${customer.name}"`);
-      } else {
-        showError('Unable to open print dialog.');
-      }
-    }, 100);
+  // Copy helper
+  const handleCopy = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    showSuccess('Copied to clipboard!');
+    setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleDownloadCustomerPDF = async (customer: Customer) => {
-    if (isExportingPdf) return;
-    setActivePrintCustomer(customer);
-    setIsExportingPdf(true);
-    try {
-      await new Promise(res => setTimeout(res, 100));
-      const success = await downloadElementAsPDF({
-        elementId: 'printableCustomerDetails',
-        filename: `Customer-${customer.name.replace(/\s+/g, '_')}.pdf`,
-      });
-      if (success) {
-        showSuccess(`Downloaded Client Statement PDF for "${customer.name}"`);
+  // Helper to compute stats for a single customer
+  const getCustomerStats = (customer: Customer) => {
+    // Match bookings by customerId or matching phone
+    const cleanCustPhone = (customer.phone || '').trim().replace(/[^0-9]/g, '');
+    
+    const customerBookings = bookings.filter(b => {
+      if (b.customerId === customer.id) return true;
+      const bPhone = (b.customerPhone || '').trim().replace(/[^0-9]/g, '');
+      if (cleanCustPhone && bPhone && (bPhone === cleanCustPhone || bPhone.slice(-10) === cleanCustPhone.slice(-10))) {
+        return true;
       }
-    } catch (err: any) {
-      showError('Failed to generate PDF.');
-    } finally {
-      setIsExportingPdf(false);
-    }
+      return false;
+    });
+
+    const totalOrders = customerBookings.length;
+    const totalAmount = customerBookings.reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
+    const totalAdvancePaid = customerBookings.reduce((sum, b) => sum + (Number(b.advancePaid) || 0), 0);
+    const dueAmount = Math.max(0, totalAmount - totalAdvancePaid);
+
+    return {
+      customerBookings,
+      totalOrders,
+      totalAmount,
+      totalAdvancePaid,
+      dueAmount,
+    };
   };
 
-  // Search filter
+  // Overall Directory Aggregate Stats
+  const overallStats = useMemo(() => {
+    let totalOrdersCount = 0;
+    let totalBilledSum = 0;
+    let totalDuesSum = 0;
+
+    customers.forEach(c => {
+      const stats = getCustomerStats(c);
+      totalOrdersCount += stats.totalOrders;
+      totalBilledSum += stats.totalAmount;
+      totalDuesSum += stats.dueAmount;
+    });
+
+    return {
+      totalCustomers: customers.length,
+      totalOrders: totalOrdersCount,
+      totalBilled: totalBilledSum,
+      totalDues: totalDuesSum,
+    };
+  }, [customers, bookings]);
+
+  // Search Filter
   const filteredCustomers = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return customers;
+
     return customers.filter(c => {
-      const query = searchQuery.toLowerCase();
+      const cid = (c.customerId || '').toLowerCase();
+      const name = (c.name || '').toLowerCase();
+      const phone = (c.phone || '');
+      const whatsapp = (c.whatsappNumber || '');
+      const email = (c.email || '').toLowerCase();
+      const city = (c.city || '').toLowerCase();
+      const state = (c.state || '').toLowerCase();
+      const address = (c.address || '').toLowerCase();
+      const pincode = (c.pincode || '');
+
       return (
-        c.name.toLowerCase().includes(query) ||
-        c.phone.includes(query) ||
-        (c.email && c.email.toLowerCase().includes(query))
+        cid.includes(q) ||
+        name.includes(q) ||
+        phone.includes(q) ||
+        whatsapp.includes(q) ||
+        email.includes(q) ||
+        city.includes(q) ||
+        state.includes(q) ||
+        address.includes(q) ||
+        pincode.includes(q)
       );
     });
   }, [customers, searchQuery]);
 
-  // Handle open modal for create
+  // Open Create Customer Modal
   const handleOpenCreate = () => {
     setEditingCustomer(null);
-    setName('');
-    setPhone('');
-    setEmail('');
-    setAddress('');
-    setErrorMsg('');
-    setIsModalOpen(true);
+    setFormName('');
+    setFormPhone('');
+    setFormWhatsapp('');
+    setFormEmail('');
+    setFormAddress('');
+    setFormCity('');
+    setFormState('');
+    setFormPincode('');
+    setFormNotes('');
+    setSameAsMobile(false);
+    setFormError('');
+    setIsFormModalOpen(true);
   };
 
-  // Handle open modal for edit
+  // Open Edit Customer Modal
   const handleOpenEdit = (customer: Customer) => {
     setEditingCustomer(customer);
-    setName(customer.name);
-    setPhone(customer.phone);
-    setEmail(customer.email || '');
-    setAddress(customer.address || '');
-    setErrorMsg('');
-    setIsModalOpen(true);
+    setFormName(customer.name || '');
+    setFormPhone(customer.phone || '');
+    setFormWhatsapp(customer.whatsappNumber || customer.phone || '');
+    setFormEmail(customer.email || '');
+    setFormAddress(customer.address || '');
+    setFormCity(customer.city || '');
+    setFormState(customer.state || '');
+    setFormPincode(customer.pincode || '');
+    setFormNotes(customer.notes || '');
+    setSameAsMobile(customer.whatsappNumber === customer.phone);
+    setFormError('');
+    setIsFormModalOpen(true);
   };
 
-  // Form submit (create or update)
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Sync WhatsApp with mobile when checkbox toggled
+  const handleToggleSameAsMobile = (checked: boolean) => {
+    setSameAsMobile(checked);
+    if (checked) {
+      setFormWhatsapp(formPhone);
+    }
+  };
+
+  // Save Customer (Create / Update)
+  const handleSubmitCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return; // Prevent duplicate submits
-    
-    if (!name.trim() || !phone.trim()) {
-      setErrorMsg('Name and Phone fields are required.');
+    if (isSubmitting) return;
+
+    if (!formName.trim()) {
+      setFormError('Customer Name is required.');
+      return;
+    }
+    if (!formPhone.trim()) {
+      setFormError('Mobile Number is required.');
       return;
     }
 
     setIsSubmitting(true);
-    setErrorMsg('');
+    setFormError('');
 
     try {
       if (editingCustomer) {
-        // Update
+        // Update existing
         await dbCustomers.update(editingCustomer.id, {
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim() || '',
-          address: address.trim() || '',
+          name: formName.trim(),
+          phone: formPhone.trim(),
+          whatsappNumber: formWhatsapp.trim() || formPhone.trim(),
+          email: formEmail.trim() || '',
+          address: formAddress.trim() || '',
+          city: formCity.trim() || '',
+          state: formState.trim() || '',
+          pincode: formPincode.trim() || '',
+          notes: formNotes.trim() || '',
         });
-        showSuccess(`Successfully updated profile of client "${name.trim()}"`);
+        showSuccess(`Updated customer "${formName.trim()}" successfully.`);
       } else {
-        // Create
-        await dbCustomers.add({
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim() || '',
-          address: address.trim() || '',
+        // Create new
+        const newId = await dbCustomers.add({
+          name: formName.trim(),
+          phone: formPhone.trim(),
+          whatsappNumber: formWhatsapp.trim() || formPhone.trim(),
+          email: formEmail.trim() || '',
+          address: formAddress.trim() || '',
+          city: formCity.trim() || '',
+          state: formState.trim() || '',
+          pincode: formPincode.trim() || '',
+          notes: formNotes.trim() || '',
         });
-        showSuccess(`Successfully registered new client "${name.trim()}"`);
+        showSuccess(`Added new customer "${formName.trim()}" successfully.`);
       }
-      
-      // On success, reset form and close dialog
-      setName('');
-      setPhone('');
-      setEmail('');
-      setAddress('');
-      setIsModalOpen(false);
-    } catch (error: any) {
-      console.error('Firebase customer save error:', error);
-      const msg = error?.message || 'Failed to save client. Please try again.';
-      setErrorMsg(msg);
+
+      setIsFormModalOpen(false);
+    } catch (err: any) {
+      console.error('Error saving customer:', err);
+      const msg = err?.message || 'Failed to save customer. Please try again.';
+      setFormError(msg);
       showError(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Delete customer
-  const handleDelete = async (id: string) => {
-    if (isDeleting) return; // Prevent duplicate deleting
-    const targetCustomer = customers.find(c => c.id === id);
-    const displayName = targetCustomer ? targetCustomer.name : 'this customer';
+  // Delete Customer
+  const handleDeleteCustomer = async (customer: Customer) => {
+    if (isDeleting) return;
 
-    if (confirm(`Are you sure you want to delete ${displayName}? This action is irreversible.`)) {
-      setIsDeleting(id);
+    const stats = getCustomerStats(customer);
+    let confirmMsg = `Are you sure you want to delete customer "${customer.name}"?`;
+    if (stats.totalOrders > 0) {
+      confirmMsg += `\n\nWarning: This customer has ${stats.totalOrders} order(s) on record.`;
+    }
+
+    if (confirm(confirmMsg)) {
+      setIsDeleting(customer.id);
       try {
-        await dbCustomers.delete(id);
-        showSuccess(`Deleted client "${displayName}" successfully.`);
-      } catch (error: any) {
-        console.error('Delete customer error:', error);
-        showError(error?.message || 'Failed to delete client.');
+        await dbCustomers.delete(customer.id);
+        showSuccess(`Customer "${customer.name}" deleted.`);
+        if (viewingCustomer?.id === customer.id) {
+          setViewingCustomer(null);
+        }
+      } catch (err: any) {
+        showError(err?.message || 'Failed to delete customer.');
       } finally {
         setIsDeleting(null);
       }
     }
   };
 
+  // Helper to format currency
+  const formatINR = (val: number) => {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(val);
+  };
 
   return (
-    <div className="space-y-6" id="customers-tab">
-      {/* Tab Header */}
+    <div className="space-y-6" id="customers-module">
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 font-sans" id="crm-title">
-            CRM Directory
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 font-sans" id="customers-title">
+            Customers
           </h1>
-          <p className="mt-1 text-sm text-gray-500 font-medium">
-            Manage your client profiles, trigger instant shoots, and view account history.
+          <p className="mt-1 text-sm text-slate-500 font-medium">
+            Manage your customer database, order histories, contact information and create orders directly.
           </p>
         </div>
         <button
           onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] px-5 py-3 text-sm font-bold text-white shadow-[0_4px_20px_rgba(37,99,235,0.15)] hover:shadow-[0_4px_25px_rgba(37,99,235,0.25)] hover:scale-[1.02] active:scale-95 transition-all duration-150"
-          id="btn-add-client"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition-all duration-150"
+          id="btn-add-customer"
         >
-          <UserPlus className="mr-2 h-4 w-4" />
-          Add Client
+          <Plus className="h-4 w-4 stroke-[2.5]" />
+          Add Customer
         </button>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex rounded-xl border border-gray-100/80 bg-white p-3 shadow-[0_8px_30px_rgb(0,0,0,0.015)] items-center transition-all focus-within:ring-4 focus-within:ring-blue-500/5 focus-within:border-blue-500/40">
-        <Search className="h-5 w-5 text-slate-400 mr-2.5 ml-1" />
-        <input
-          type="text"
-          placeholder="Search clients by name, mobile, or email..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full bg-transparent text-sm text-gray-950 focus:outline-none placeholder-slate-400 font-medium"
-          id="search-clients-input"
-        />
-        {searchQuery && (
-          <button onClick={() => setSearchQuery('')} className="text-slate-400 hover:text-slate-600 transition p-1 rounded-lg hover:bg-slate-50 mr-1">
-            <X className="h-4 w-4" />
-          </button>
-        )}
+      {/* Summary Stat Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <Users className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Customers</p>
+            <p className="text-xl font-black text-slate-900 mt-0.5">{overallStats.totalCustomers}</p>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <ShoppingBag className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Orders</p>
+            <p className="text-xl font-black text-slate-900 mt-0.5">{overallStats.totalOrders}</p>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <DollarSign className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Billed</p>
+            <p className="text-xl font-black text-emerald-600 mt-0.5">{formatINR(overallStats.totalBilled)}</p>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+            <AlertCircle className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Due Amount</p>
+            <p className="text-xl font-black text-rose-600 mt-0.5">{formatINR(overallStats.totalDues)}</p>
+          </div>
+        </div>
       </div>
 
-      {/* Customers List Table / Grid */}
+      {/* Filter and Search Bar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col md:flex-row items-center gap-4 justify-between">
+        <div className="relative w-full md:w-96">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Search by ID, name, mobile, whatsapp, city..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-blue-500 focus:bg-white transition"
+            id="customer-search-input"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="text-xs font-semibold text-slate-500 self-end md:self-center">
+          Showing <span className="font-bold text-slate-900">{filteredCustomers.length}</span> of {customers.length} customers
+        </div>
+      </div>
+
+      {/* Customer List Table */}
       {filteredCustomers.length === 0 ? (
-        <div className="rounded-[18px] border border-dashed border-slate-200 bg-white p-12 text-center text-slate-500 shadow-[0_8px_30px_rgb(0,0,0,0.01)]">
-          <UserPlus className="mx-auto h-12 w-12 text-slate-300" />
-          <h3 className="mt-4 text-base font-bold text-gray-900 font-sans">No Customers Found</h3>
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center text-slate-500 shadow-sm">
+          <Users className="mx-auto h-12 w-12 text-slate-300" />
+          <h3 className="mt-4 text-base font-bold text-slate-900 font-sans">No Customers Found</h3>
           <p className="mt-1 text-sm text-slate-500 font-medium max-w-sm mx-auto">
-            {searchQuery ? 'Adjust your search queries or filters.' : 'Get started by creating your first client profile.'}
+            {searchQuery ? 'No customer matched your search query.' : 'Get started by creating your first customer profile.'}
           </p>
           {!searchQuery && (
             <button
               onClick={handleOpenCreate}
-              className="mt-4 inline-flex items-center rounded-xl bg-blue-50 border border-blue-100/50 px-4 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100 transition-all active:scale-95"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-md transition-all active:scale-95"
             >
-              Add Client Profile
+              <Plus className="h-4 w-4" />
+              Add Customer
             </button>
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-[18px] border border-slate-100 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
+        <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-left">
-              <thead className="bg-slate-50/75">
+            <table className="min-w-full divide-y divide-slate-100 text-left" id="customers-table">
+              <thead className="bg-slate-50/80">
                 <tr>
-                  <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-400 font-sans">Client Details</th>
-                  <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-400 font-sans">Contact Info</th>
-                  <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-400 font-sans">Billing Address</th>
-                  <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-slate-400 font-sans">Registered</th>
-                  <th className="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-slate-400 font-sans">Actions</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500 text-center w-12">#</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500">Customer ID</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500">Customer Name</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500">Mobile Number</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500">WhatsApp</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500">Address</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500 text-center">Total Orders</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500 text-right">Total Amount</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500 text-right">Due Amount</th>
+                  <th className="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {filteredCustomers.map((customer) => (
-                  <tr key={customer.id} className="hover:bg-slate-50/40 transition-colors duration-150">
-                    <td className="whitespace-nowrap px-6 py-4.5">
-                      <div className="flex items-center">
-                        <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-500/10 to-blue-500/5 text-[#2563EB] border border-blue-100 flex items-center justify-center font-extrabold text-sm shadow-inner shrink-0">
-                          {customer.name.charAt(0).toUpperCase()}
+                {filteredCustomers.map((customer, index) => {
+                  const stats = getCustomerStats(customer);
+                  const displayId = customer.customerId || `CUS-${String(index + 1).padStart(4, '0')}`;
+                  const cleanPhone = (customer.phone || '').replace(/[^0-9]/g, '');
+                  const cleanWhatsapp = (customer.whatsappNumber || customer.phone || '').replace(/[^0-9]/g, '');
+
+                  // Full Address display
+                  const addressParts = [customer.address, customer.city, customer.state, customer.pincode].filter(Boolean);
+                  const fullAddressString = addressParts.length > 0 ? addressParts.join(', ') : '—';
+
+                  return (
+                    <tr key={customer.id} className="hover:bg-slate-50/60 transition-colors duration-150">
+                      {/* 1. # */}
+                      <td className="px-4 py-3.5 text-xs font-bold text-slate-400 text-center">
+                        {index + 1}
+                      </td>
+
+                      {/* 2. Customer ID */}
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-black font-mono bg-blue-50 text-blue-700 border border-blue-100">
+                          {displayId}
+                        </span>
+                      </td>
+
+                      {/* 3. Customer Name */}
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-sm shrink-0">
+                            {customer.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <button
+                              onClick={() => setViewingCustomer(customer)}
+                              className="font-bold text-sm text-slate-900 hover:text-blue-600 text-left transition"
+                            >
+                              {customer.name}
+                            </button>
+                            {customer.email && (
+                              <p className="text-xs text-slate-400 font-medium truncate max-w-[180px]">
+                                {customer.email}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <div className="ml-3.5">
-                          <p className="font-bold text-sm text-gray-950 font-sans">{customer.name}</p>
+                      </td>
+
+                      {/* 4. Mobile Number */}
+                      <td className="whitespace-nowrap px-4 py-3.5 text-sm">
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-700">
+                          <a 
+                            href={`tel:${cleanPhone}`} 
+                            className="hover:text-blue-600 transition flex items-center gap-1.5"
+                            title="Click to Call"
+                          >
+                            <Phone className="h-3.5 w-3.5 text-slate-400" />
+                            {customer.phone}
+                          </a>
+                          <button
+                            onClick={() => handleCopy(customer.phone, `phone-${customer.id}`)}
+                            title="Copy Phone"
+                            className="p-1 text-slate-400 hover:text-slate-600 rounded transition"
+                          >
+                            {copiedId === `phone-${customer.id}` ? (
+                              <Check className="h-3 w-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                          </button>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4.5 text-sm text-slate-500 space-y-1">
-                      <div className="flex items-center font-semibold text-slate-700">
-                        <Phone className="mr-2 h-3.5 w-3.5 text-slate-400" />
-                        {customer.phone}
-                      </div>
-                      {customer.email && (
-                        <div className="flex items-center text-xs text-slate-400 font-medium">
-                          <Mail className="mr-2 h-3.5 w-3.5 text-slate-400" />
-                          {customer.email}
+                      </td>
+
+                      {/* 5. WhatsApp Number */}
+                      <td className="whitespace-nowrap px-4 py-3.5 text-sm">
+                        {customer.whatsappNumber || customer.phone ? (
+                          <a
+                            href={`https://wa.me/${cleanWhatsapp.startsWith('91') ? cleanWhatsapp : `91${cleanWhatsapp}`}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 font-semibold text-xs bg-emerald-50 hover:bg-emerald-100/70 border border-emerald-200/60 px-2.5 py-1 rounded-lg transition"
+                            title="Open WhatsApp Chat"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5 fill-emerald-600" />
+                            {customer.whatsappNumber || customer.phone}
+                          </a>
+                        ) : (
+                          <span className="text-slate-300 text-xs">—</span>
+                        )}
+                      </td>
+
+                      {/* 6. Address */}
+                      <td className="px-4 py-3.5 text-xs text-slate-600 max-w-[200px] truncate font-medium" title={fullAddressString}>
+                        {fullAddressString !== '—' ? (
+                          <div className="flex items-center gap-1.5">
+                            <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate">{fullAddressString}</span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-300 italic font-normal">—</span>
+                        )}
+                      </td>
+
+                      {/* 7. Total Orders */}
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                        <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                          {stats.totalOrders}
+                        </span>
+                      </td>
+
+                      {/* 8. Total Amount */}
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-bold text-sm text-slate-900">
+                        {formatINR(stats.totalAmount)}
+                      </td>
+
+                      {/* 9. Due Amount */}
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-bold text-sm">
+                        {stats.dueAmount > 0 ? (
+                          <span className="text-rose-600 font-extrabold bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100">
+                            {formatINR(stats.dueAmount)}
+                          </span>
+                        ) : (
+                          <span className="text-emerald-600 text-xs font-bold">
+                            ₹0 (Paid)
+                          </span>
+                        )}
+                      </td>
+
+                      {/* 10. Action */}
+                      <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                        <div className="flex items-center justify-center gap-1">
+                          {/* View Customer Details */}
+                          <button
+                            onClick={() => setViewingCustomer(customer)}
+                            title="View Customer Details & History"
+                            className="p-2 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition active:scale-95"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+
+                          {/* Direct Order Button */}
+                          <button
+                            onClick={() => onBookForCustomer(customer)}
+                            title="Create Direct Order for Customer"
+                            className="p-2 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition active:scale-95"
+                          >
+                            <Plus className="h-4 w-4 stroke-[2.5]" />
+                          </button>
+
+                          {/* Edit Customer */}
+                          <button
+                            onClick={() => handleOpenEdit(customer)}
+                            title="Edit Customer"
+                            className="p-2 text-slate-600 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition active:scale-95"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+
+                          {/* Delete Customer */}
+                          <button
+                            onClick={() => handleDeleteCustomer(customer)}
+                            disabled={isDeleting === customer.id}
+                            title="Delete Customer"
+                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition disabled:opacity-40 active:scale-95"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
                         </div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4.5 text-sm text-slate-500 max-w-xs truncate font-medium">
-                      {customer.address ? (
-                        <div className="flex items-start">
-                          <MapPin className="mr-2 h-3.5 w-3.5 text-slate-400 mt-0.5 shrink-0" />
-                          <span className="truncate">{customer.address}</span>
-                        </div>
-                      ) : (
-                        <span className="text-slate-300 italic font-normal">Not set</span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-4.5 text-xs text-slate-400 font-semibold">
-                      <div className="flex items-center">
-                        <Calendar className="mr-1.5 h-3.5 w-3.5 text-slate-400" />
-                        {new Date(customer.createdAt).toLocaleDateString()}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-4.5 text-right text-sm">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {/* Print Customer Details */}
-                        <button
-                          onClick={() => handlePrintCustomer(customer)}
-                          title="Print Customer Profile"
-                          className="p-2 text-slate-600 hover:bg-slate-100 rounded-xl transition active:scale-90"
-                        >
-                          <Printer className="h-4.5 w-4.5" />
-                        </button>
-                        {/* Download Customer PDF */}
-                        <button
-                          onClick={() => handleDownloadCustomerPDF(customer)}
-                          title="Download Customer PDF"
-                          disabled={isExportingPdf}
-                          className="p-2 text-blue-600 hover:bg-blue-50 rounded-xl transition disabled:opacity-50 active:scale-90"
-                        >
-                          <Download className="h-4.5 w-4.5" />
-                        </button>
-                        {/* Book photoshoot / printing press job shortcut */}
-                        <button
-                          onClick={() => onBookForCustomer(customer)}
-                          title="Schedule/Book Job"
-                          className="p-2 text-[#2563EB] hover:bg-blue-50 rounded-xl transition active:scale-90"
-                        >
-                          <Camera className="h-4.5 w-4.5" />
-                        </button>
-                        {/* Edit button */}
-                        <button
-                          onClick={() => handleOpenEdit(customer)}
-                          title="Edit Profile"
-                          className="p-2 text-slate-600 hover:bg-slate-50 rounded-xl transition active:scale-90"
-                        >
-                          <Edit className="h-4.5 w-4.5" />
-                        </button>
-                        {/* Delete button */}
-                        <button
-                          onClick={() => handleDelete(customer.id)}
-                          disabled={isDeleting !== null}
-                          title="Delete Client"
-                          className="p-2 text-[#EF4444] hover:bg-red-50 rounded-xl transition disabled:opacity-40 active:scale-90"
-                        >
-                          <Trash2 className="h-4.5 w-4.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* Editor Modal Overlay */}
+      {/* ========================================================================= */}
+      {/* ADD / EDIT CUSTOMER MODAL */}
+      {/* ========================================================================= */}
       <AnimatePresence>
-        {isModalOpen && (
+        {isFormModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md overflow-hidden rounded-[24px] border border-gray-100 bg-white p-7 shadow-2xl relative"
-              id="customer-modal"
+              className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 sm:p-7 shadow-2xl relative"
+              id="customer-form-modal"
             >
               {/* Modal Header */}
-              <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-                <h3 className="text-xl font-bold text-gray-900 font-sans tracking-tight">
-                  {editingCustomer ? 'Edit Client Profile' : 'Add New Client Profile'}
-                </h3>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div>
+                  <h3 className="text-xl font-bold text-slate-900 font-sans tracking-tight">
+                    {editingCustomer ? 'Edit Customer Profile' : 'Add New Customer'}
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    {editingCustomer 
+                      ? `Updating details for ${editingCustomer.customerId || 'customer'}` 
+                      : 'Customer ID will be automatically generated upon save (e.g. CUS-0001)'}
+                  </p>
+                </div>
                 <button
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition"
+                  onClick={() => setIsFormModalOpen(false)}
+                  className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              {/* Modal Body */}
-              <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                {errorMsg && (
-                  <div className="rounded-xl bg-rose-50 border border-rose-100 p-3.5 text-xs font-semibold text-rose-600 animate-shake">
-                    {errorMsg}
+              {/* Modal Form */}
+              <form onSubmit={handleSubmitCustomer} className="mt-5 space-y-4">
+                {formError && (
+                  <div className="rounded-xl bg-rose-50 border border-rose-100 p-3.5 text-xs font-semibold text-rose-600 flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{formError}</span>
                   </div>
                 )}
 
                 {/* Name */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Client Name *</label>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Customer Name <span className="text-rose-500">*</span>
+                  </label>
                   <input
                     type="text"
                     required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Ramesh Kumar"
-                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value)}
+                    placeholder="e.g. Rahul Sharma"
+                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
                   />
                 </div>
 
-                {/* Phone */}
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Mobile Phone *</label>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. +91 9876543210"
-                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
-                  />
+                {/* Mobile and WhatsApp in 2 cols */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Mobile Number <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={formPhone}
+                      onChange={(e) => {
+                        setFormPhone(e.target.value);
+                        if (sameAsMobile) {
+                          setFormWhatsapp(e.target.value);
+                        }
+                      }}
+                      placeholder="e.g. 9876543210"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                        WhatsApp Number
+                      </label>
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={sameAsMobile}
+                          onChange={(e) => handleToggleSameAsMobile(e.target.checked)}
+                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-3.5 w-3.5"
+                        />
+                        Same as mobile
+                      </label>
+                    </div>
+                    <input
+                      type="tel"
+                      value={formWhatsapp}
+                      onChange={(e) => {
+                        setFormWhatsapp(e.target.value);
+                        setSameAsMobile(false);
+                      }}
+                      placeholder="e.g. 9876543210"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
+                    />
+                  </div>
                 </div>
 
                 {/* Email */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Email Address (Optional)</label>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Email Address
+                  </label>
                   <input
                     type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. ramesh@example.com"
-                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                    value={formEmail}
+                    onChange={(e) => setFormEmail(e.target.value)}
+                    placeholder="e.g. rahul.sharma@example.com"
+                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
                   />
                 </div>
 
                 {/* Address */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Billing Address (Optional)</label>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Address / Street
+                  </label>
+                  <input
+                    type="text"
+                    value={formAddress}
+                    onChange={(e) => setFormAddress(e.target.value)}
+                    placeholder="e.g. Near Clock Tower, Main Road"
+                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
+                  />
+                </div>
+
+                {/* City, State, Pincode in 3 cols */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      City
+                    </label>
+                    <input
+                      type="text"
+                      value={formCity}
+                      onChange={(e) => setFormCity(e.target.value)}
+                      placeholder="e.g. Khaga"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      State
+                    </label>
+                    <input
+                      type="text"
+                      value={formState}
+                      onChange={(e) => setFormState(e.target.value)}
+                      placeholder="e.g. Uttar Pradesh"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Pincode
+                    </label>
+                    <input
+                      type="text"
+                      value={formPincode}
+                      onChange={(e) => setFormPincode(e.target.value)}
+                      placeholder="e.g. 212652"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition"
+                    />
+                  </div>
+                </div>
+
+                {/* Notes */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Notes / Remarks
+                  </label>
                   <textarea
                     rows={2}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="e.g. Khaga, Fatehpur, Uttar Pradesh"
-                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none resize-none transition-all duration-150"
+                    value={formNotes}
+                    onChange={(e) => setFormNotes(e.target.value)}
+                    placeholder="e.g. Preferred album size 12x36, referred by Mr. Verma..."
+                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10 focus:outline-none resize-none transition"
                   />
                 </div>
 
                 {/* Footer Buttons */}
-                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4 mt-6">
+                <div className="flex justify-end gap-2.5 border-t border-slate-100 pt-4 mt-6">
                   <button
                     type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="rounded-xl px-4 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all duration-150"
+                    onClick={() => setIsFormModalOpen(false)}
+                    className="rounded-xl px-4 py-2.5 text-sm font-bold text-slate-500 hover:bg-slate-50 border border-slate-200 transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] px-5 py-2.5 text-sm font-bold text-white hover:shadow-md hover:shadow-blue-500/10 active:scale-95 disabled:opacity-50 transition-all duration-150"
+                    className="rounded-xl bg-blue-600 hover:bg-blue-700 px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-500/20 active:scale-[0.98] disabled:opacity-50 transition"
                   >
-                    {isSubmitting ? 'Saving...' : 'Save Profile'}
+                    {isSubmitting ? 'Saving...' : editingCustomer ? 'Update Customer' : 'Save Customer'}
                   </button>
                 </div>
               </form>
@@ -449,55 +813,289 @@ export default function Customers({ customers, onBookForCustomer }: CustomersPro
         )}
       </AnimatePresence>
 
-      {/* Printable Customer Profile Template */}
-      {activePrintCustomer && (
-        <div className="hidden print:block fixed left-[-9999px] top-0 print:static print:left-0">
-          <div id="printableCustomerDetails" className="bg-white p-8 max-w-[210mm] mx-auto text-slate-800 font-sans space-y-6">
-            <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
-              <div>
-                <h1 className="text-2xl font-black tracking-tight text-slate-900 uppercase">CLIENT PROFILE & STATEMENT</h1>
-                <p className="text-xs font-bold text-slate-500 mt-1">Ref ID: #{activePrintCustomer.id.slice(0, 8)}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-bold text-slate-900">Generated: {new Date().toLocaleDateString()}</p>
-              </div>
-            </div>
+      {/* ========================================================================= */}
+      {/* CUSTOMER DETAILS & ORDER HISTORY MODAL */}
+      {/* ========================================================================= */}
+      <AnimatePresence>
+        {viewingCustomer && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 sm:p-8 shadow-2xl relative space-y-6"
+              id="customer-details-modal"
+            >
+              {/* Top Bar with Customer ID & Actions */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                <div className="flex items-center gap-4">
+                  <div className="h-14 w-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-2xl shadow-md shrink-0">
+                    {viewingCustomer.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-xl sm:text-2xl font-black text-slate-900 font-sans">
+                        {viewingCustomer.name}
+                      </h2>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-black font-mono bg-blue-50 text-blue-700 border border-blue-100">
+                        {viewingCustomer.customerId || 'CUS-0001'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 font-semibold mt-1 flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5" />
+                      Customer since {new Date(viewingCustomer.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 space-y-3">
-              <h3 className="text-xl font-black text-slate-900">{activePrintCustomer.name}</h3>
-              <div className="grid grid-cols-2 gap-4 text-xs font-medium">
-                <div>
-                  <p className="text-slate-500 font-bold uppercase text-[10px]">PHONE NUMBER</p>
-                  <p className="text-slate-900 font-bold mt-0.5">{activePrintCustomer.phone}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 font-bold uppercase text-[10px]">EMAIL ADDRESS</p>
-                  <p className="text-slate-900 font-bold mt-0.5">{activePrintCustomer.email || 'N/A'}</p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-slate-500 font-bold uppercase text-[10px]">BILLING ADDRESS</p>
-                  <p className="text-slate-900 font-bold mt-0.5">{activePrintCustomer.address || 'No address provided'}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 font-bold uppercase text-[10px]">MEMBER SINCE</p>
-                  <p className="text-slate-900 font-bold mt-0.5">{new Date(activePrintCustomer.createdAt).toLocaleDateString()}</p>
-                </div>
-              </div>
-            </div>
+                <div className="flex items-center gap-2 self-end sm:self-center">
+                  <button
+                    onClick={() => {
+                      const cust = viewingCustomer;
+                      setViewingCustomer(null);
+                      onBookForCustomer(cust);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-500/20 active:scale-95 transition"
+                  >
+                    <Plus className="h-4 w-4 stroke-[2.5]" />
+                    Create Order
+                  </button>
 
-            <div className="pt-12 border-t border-slate-200 flex justify-between items-end text-xs">
-              <div>
-                <div className="border-b border-slate-400 w-40 h-8"></div>
-                <p className="font-bold text-slate-600 mt-1 uppercase text-[10px]">CLIENT ACKNOWLEDGEMENT</p>
+                  <button
+                    onClick={() => {
+                      const cust = viewingCustomer;
+                      setViewingCustomer(null);
+                      handleOpenEdit(cust);
+                    }}
+                    className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 border border-slate-200 transition"
+                    title="Edit Customer"
+                  >
+                    <Edit className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    onClick={() => setViewingCustomer(null)}
+                    className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
-              <div className="text-right">
-                <div className="border-b border-slate-400 w-40 h-8 ml-auto"></div>
-                <p className="font-bold text-slate-600 mt-1 uppercase text-[10px]">AUTHORIZED SIGNATURE</p>
+
+              {/* Customer Contact & Detail Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Contact Information */}
+                <div className="bg-slate-50/80 rounded-2xl p-5 border border-slate-100 space-y-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Contact Information</h4>
+                  <div className="space-y-2.5 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-500 font-semibold">Mobile Number:</span>
+                      <a 
+                        href={`tel:${viewingCustomer.phone}`} 
+                        className="font-bold text-slate-900 hover:text-blue-600 transition flex items-center gap-1.5"
+                      >
+                        <Phone className="h-3.5 w-3.5 text-slate-400" />
+                        {viewingCustomer.phone}
+                      </a>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-500 font-semibold">WhatsApp Number:</span>
+                      {viewingCustomer.whatsappNumber || viewingCustomer.phone ? (
+                        <a
+                          href={`https://wa.me/${(viewingCustomer.whatsappNumber || viewingCustomer.phone).replace(/[^0-9]/g, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-emerald-600 hover:text-emerald-700 transition flex items-center gap-1.5"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 fill-emerald-600" />
+                          {viewingCustomer.whatsappNumber || viewingCustomer.phone}
+                        </a>
+                      ) : (
+                        <span className="text-slate-400 font-medium">—</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-500 font-semibold">Email:</span>
+                      {viewingCustomer.email ? (
+                        <a 
+                          href={`mailto:${viewingCustomer.email}`}
+                          className="font-bold text-blue-600 hover:underline transition truncate max-w-[200px]"
+                        >
+                          {viewingCustomer.email}
+                        </a>
+                      ) : (
+                        <span className="text-slate-400 font-medium">Not provided</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Address & Location */}
+                <div className="bg-slate-50/80 rounded-2xl p-5 border border-slate-100 space-y-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Address & Notes</h4>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex items-start gap-2">
+                      <MapPin className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold text-slate-800">
+                          {viewingCustomer.address || 'No street address provided'}
+                        </p>
+                        {(viewingCustomer.city || viewingCustomer.state || viewingCustomer.pincode) && (
+                          <p className="text-xs text-slate-500 font-medium mt-0.5">
+                            {[viewingCustomer.city, viewingCustomer.state, viewingCustomer.pincode].filter(Boolean).join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {viewingCustomer.notes && (
+                      <div className="pt-2 border-t border-slate-200/60">
+                        <p className="text-[11px] font-bold text-slate-400 uppercase">Notes</p>
+                        <p className="text-xs text-slate-700 font-medium mt-0.5 italic">
+                          "{viewingCustomer.notes}"
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
+
+              {/* Financial & Order Summary Badges */}
+              {(() => {
+                const stats = getCustomerStats(viewingCustomer);
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-900 text-white rounded-2xl p-4 sm:p-5">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Orders</p>
+                      <p className="text-xl sm:text-2xl font-black mt-1">{stats.totalOrders}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Lifetime Billed</p>
+                      <p className="text-xl sm:text-2xl font-black text-blue-400 mt-1">{formatINR(stats.totalAmount)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Paid</p>
+                      <p className="text-xl sm:text-2xl font-black text-emerald-400 mt-1">{formatINR(stats.totalAdvancePaid)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Outstanding Due</p>
+                      <p className={`text-xl sm:text-2xl font-black mt-1 ${stats.dueAmount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        {formatINR(stats.dueAmount)}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Customer Order History Table */}
+              {(() => {
+                const stats = getCustomerStats(viewingCustomer);
+                return (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-base font-bold text-slate-900 font-sans flex items-center gap-2">
+                        <ShoppingBag className="h-4 w-4 text-blue-600" />
+                        Order History ({stats.customerBookings.length})
+                      </h4>
+                      <button
+                        onClick={() => {
+                          const cust = viewingCustomer;
+                          setViewingCustomer(null);
+                          onBookForCustomer(cust);
+                        }}
+                        className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                      >
+                        + Create New Order
+                      </button>
+                    </div>
+
+                    {stats.customerBookings.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center text-slate-500">
+                        <ShoppingBag className="mx-auto h-8 w-8 text-slate-300" />
+                        <p className="mt-2 text-sm font-bold text-slate-700">No orders placed yet</p>
+                        <p className="text-xs text-slate-400 mt-0.5">Click "Create Order" above to place the first booking for this customer.</p>
+                        <button
+                          onClick={() => {
+                            const cust = viewingCustomer;
+                            setViewingCustomer(null);
+                            onBookForCustomer(cust);
+                          }}
+                          className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Create First Order
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xs">
+                        <div className="overflow-x-auto">
+                          <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
+                            <thead className="bg-slate-50/80">
+                              <tr>
+                                <th className="px-3.5 py-3 font-bold uppercase tracking-wider text-slate-500">Order ID</th>
+                                <th className="px-3.5 py-3 font-bold uppercase tracking-wider text-slate-500">Event / Service</th>
+                                <th className="px-3.5 py-3 font-bold uppercase tracking-wider text-slate-500">Shoot Date</th>
+                                <th className="px-3.5 py-3 font-bold uppercase tracking-wider text-slate-500 text-right">Total Amount</th>
+                                <th className="px-3.5 py-3 font-bold uppercase tracking-wider text-slate-500 text-right">Advance Paid</th>
+                                <th className="px-3.5 py-3 font-bold uppercase tracking-wider text-slate-500 text-right">Due Amount</th>
+                                <th className="px-3.5 py-3 font-bold uppercase tracking-wider text-slate-500 text-center">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 bg-white">
+                              {stats.customerBookings.map((b) => {
+                                const due = Math.max(0, (Number(b.totalAmount) || 0) - (Number(b.advancePaid) || 0));
+                                return (
+                                  <tr key={b.id} className="hover:bg-slate-50/60 transition">
+                                    <td className="whitespace-nowrap px-3.5 py-3 font-mono font-bold text-blue-600">
+                                      #{b.id.slice(0, 8).toUpperCase()}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3.5 py-3 font-bold text-slate-900">
+                                      {b.subType || b.jobType}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3.5 py-3 font-medium text-slate-600">
+                                      {b.bookingDate || '—'}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3.5 py-3 text-right font-bold text-slate-900">
+                                      {formatINR(Number(b.totalAmount) || 0)}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3.5 py-3 text-right font-bold text-emerald-600">
+                                      {formatINR(Number(b.advancePaid) || 0)}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3.5 py-3 text-right font-bold">
+                                      {due > 0 ? (
+                                        <span className="text-rose-600 font-extrabold">{formatINR(due)}</span>
+                                      ) : (
+                                        <span className="text-emerald-600 font-bold">₹0</span>
+                                      )}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3.5 py-3 text-center">
+                                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+                                        b.status === 'completed' || b.status === 'delivered'
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          : b.status === 'cancelled'
+                                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                      }`}>
+                                        {b.status}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 }

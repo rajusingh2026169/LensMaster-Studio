@@ -59,6 +59,8 @@ export interface SidebarMenuProps {
   studioProfile?: any;
   categories?: ServiceCategory[];
   inquiriesCount?: number;
+  quotationsCount?: number;
+  customersCount?: number;
   ordersCount?: number;
   invoicesCount?: number;
   onSignOut?: () => void;
@@ -76,6 +78,8 @@ export default function SidebarMenu({
   studioProfile,
   categories = [],
   inquiriesCount = 0,
+  quotationsCount = 0,
+  customersCount = 0,
   ordersCount = 0,
   invoicesCount = 0,
   onSignOut,
@@ -95,6 +99,8 @@ export default function SidebarMenu({
     service_groups: false,
     services: false,
     enquiry: false,
+    quotations: false,
+    customers: false,
     orders: false,
     invoice: false,
     reports: false,
@@ -147,6 +153,23 @@ export default function SidebarMenu({
       label: 'Enquiry',
       icon: HelpCircle,
       badge: inquiriesCount > 0 ? `${inquiriesCount}` : null,
+      subItems: [
+        { id: 'overview', label: 'All Inquiries / Leads', icon: HelpCircle },
+        { id: 'quotation', label: 'Quotations / Estimates', icon: FileText },
+      ]
+    },
+    {
+      id: 'quotations',
+      label: 'Quotation',
+      icon: FileText,
+      badge: quotationsCount > 0 ? `${quotationsCount}` : null,
+      subItems: []
+    },
+    {
+      id: 'customers',
+      label: 'Customers',
+      icon: Users,
+      badge: customersCount > 0 ? `${customersCount}` : null,
       subItems: []
     },
     {
@@ -154,6 +177,13 @@ export default function SidebarMenu({
       label: 'Orders',
       icon: Briefcase,
       badge: ordersCount > 0 ? `${ordersCount}` : null,
+      subItems: []
+    },
+    {
+      id: 'invoice',
+      label: 'Invoices',
+      icon: Receipt,
+      badge: invoicesCount > 0 ? `${invoicesCount}` : null,
       subItems: []
     },
     {
