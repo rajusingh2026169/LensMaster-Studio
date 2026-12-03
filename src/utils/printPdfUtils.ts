@@ -13,146 +13,345 @@ export interface PDFExportOptions {
 // Global lock to prevent duplicate simultaneous PDF generation
 let isGeneratingPDF = false;
 
-// Helper functions to convert OKLCH color function to RGB for html2canvas compatibility
-function oklchToRgb(lStr: string, cStr: string, hStr: string, aStr?: string): string {
-  let L = 0;
-  if (lStr.endsWith('%')) {
-    L = parseFloat(lStr) / 100;
-  } else {
-    L = parseFloat(lStr);
-  }
+// Helper functions to convert OKLCH / OKLab / modern CSS color functions to RGB for html2canvas compatibility
+const UNSUPPORTED_COLOR_PATTERN = /(?:^|[^a-z0-9_-])(?:oklch|oklab|color-mix|lab|lch|hwb|color|light-dark)\s*\(|\bin\s+(?:oklab|oklch|lab|lch|srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65|hsl|hwb)\b/i;
 
-  let C = 0;
-  if (cStr.endsWith('%')) {
-    C = (parseFloat(cStr) / 100) * 0.4;
-  } else {
-    C = parseFloat(cStr);
-  }
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
 
-  let H = 0;
-  if (hStr.endsWith('deg')) {
-    H = parseFloat(hStr);
-  } else if (hStr.endsWith('rad')) {
-    H = parseFloat(hStr) * (180 / Math.PI);
-  } else if (hStr.endsWith('turn')) {
-    H = parseFloat(hStr) * 360;
-  } else {
-    H = parseFloat(hStr);
-  }
+function parseAlpha(aStr?: string): number | undefined {
+  if (aStr === undefined) return undefined;
+  const trimmed = aStr.trim().toLowerCase();
+  if (!trimmed || trimmed === 'none') return 0;
+  const val = trimmed.endsWith('%') ? parseFloat(trimmed) / 100 : parseFloat(trimmed);
+  return Number.isFinite(val) ? clamp01(val) : 1;
+}
 
-  const hRad = (H * Math.PI) / 180;
-  const a_lab = C * Math.cos(hRad);
-  const b_lab = C * Math.sin(hRad);
-
-  const L_lms = L + 0.3963377774 * a_lab + 0.2158037573 * b_lab;
-  const M_lms = L - 0.1055613458 * a_lab - 0.0638541728 * b_lab;
-  const S_lms = L - 0.0894841775 * a_lab - 1.2914855480 * b_lab;
-
-  const lms_L = Math.pow(Math.max(0, L_lms), 3);
-  const lms_M = Math.pow(Math.max(0, M_lms), 3);
-  const lms_S = Math.pow(Math.max(0, S_lms), 3);
-
-  const r_lin = +4.0767416621 * lms_L - 3.3077115913 * lms_M + 0.2309699292 * lms_S;
-  const g_lin = -1.2684380046 * lms_L + 2.6097574011 * lms_M - 0.3413193965 * lms_S;
-  const b_lin = -0.0041960863 * lms_L - 0.7034186145 * lms_M + 1.7076147010 * lms_S;
-
+function linearSrgbToRgbString(rLin: number, gLin: number, bLin: number, alpha?: number): string {
   const gamma = (x: number) => {
-    const clipped = Math.max(0, Math.min(1, x));
+    const clipped = Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0));
     return clipped <= 0.0031308
       ? 12.92 * clipped
       : 1.055 * Math.pow(clipped, 1 / 2.4) - 0.055;
   };
 
-  const r = Math.round(gamma(r_lin) * 255);
-  const g = Math.round(gamma(g_lin) * 255);
-  const b = Math.round(gamma(b_lin) * 255);
+  const r = Math.max(0, Math.min(255, Math.round(gamma(rLin) * 255)));
+  const g = Math.max(0, Math.min(255, Math.round(gamma(gLin) * 255)));
+  const b = Math.max(0, Math.min(255, Math.round(gamma(bLin) * 255)));
 
-  if (aStr !== undefined) {
-    let alpha = 1;
-    if (aStr.endsWith('%')) {
-      alpha = parseFloat(aStr) / 100;
-    } else {
-      alpha = parseFloat(aStr);
-    }
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  if (alpha !== undefined && alpha < 1) {
+    return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(4))})`;
   }
-
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-function resolveOklchContent(content: string): string {
-  const parts = content.split('/');
-  const colorPart = parts[0].trim();
-  const alphaPart = parts[1] ? parts[1].trim() : undefined;
+function oklabValuesToRgb(L: number, aLab: number, bLab: number, alpha?: number): string {
+  const safeL = Number.isFinite(L) ? L : 0;
+  const safeA = Number.isFinite(aLab) ? aLab : 0;
+  const safeB = Number.isFinite(bLab) ? bLab : 0;
 
-  const colorValues = colorPart.split(/\s+/);
-  if (colorValues.length < 3) {
-    return 'rgb(59, 130, 246)'; // Safe Tailwind blue-500 fallback
+  const l_ = safeL + 0.3963377774 * safeA + 0.2158037573 * safeB;
+  const m_ = safeL - 0.1055613458 * safeA - 0.0638541728 * safeB;
+  const s_ = safeL - 0.0894841775 * safeA - 1.2914855480 * safeB;
+
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+
+  const rLin = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const gLin = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const bLin = -0.0041960863 * l - 0.7034186145 * m + 1.7076147010 * s;
+
+  return linearSrgbToRgbString(rLin, gLin, bLin, alpha);
+}
+
+function oklabToRgb(lStr: string, aStr: string, bStr: string, alphaStr?: string): string {
+  const parseL = (s: string) => {
+    const t = s.trim().toLowerCase();
+    if (t === 'none') return 0;
+    return t.endsWith('%') ? parseFloat(t) / 100 : parseFloat(t);
+  };
+  const parseAB = (s: string) => {
+    const t = s.trim().toLowerCase();
+    if (t === 'none') return 0;
+    return t.endsWith('%') ? (parseFloat(t) / 100) * 0.4 : parseFloat(t);
+  };
+
+  return oklabValuesToRgb(parseL(lStr), parseAB(aStr), parseAB(bStr), parseAlpha(alphaStr));
+}
+
+function oklchToRgb(lStr: string, cStr: string, hStr: string, aStr?: string): string {
+  const parseL = (s: string) => {
+    const t = s.trim().toLowerCase();
+    if (t === 'none') return 0;
+    return t.endsWith('%') ? parseFloat(t) / 100 : parseFloat(t);
+  };
+  const parseC = (s: string) => {
+    const t = s.trim().toLowerCase();
+    if (t === 'none') return 0;
+    return t.endsWith('%') ? (parseFloat(t) / 100) * 0.4 : parseFloat(t);
+  };
+  const parseH = (s: string) => {
+    const t = s.trim().toLowerCase();
+    if (t === 'none') return 0;
+    if (t.endsWith('deg')) return parseFloat(t);
+    if (t.endsWith('rad')) return parseFloat(t) * (180 / Math.PI);
+    if (t.endsWith('grad')) return parseFloat(t) * 0.9;
+    if (t.endsWith('turn')) return parseFloat(t) * 360;
+    return parseFloat(t);
+  };
+
+  const L = parseL(lStr);
+  const C = parseC(cStr);
+  const H = parseH(hStr);
+  const hRad = ((Number.isFinite(H) ? H : 0) * Math.PI) / 180;
+  const aLab = C * Math.cos(hRad);
+  const bLab = C * Math.sin(hRad);
+
+  return oklabValuesToRgb(L, aLab, bLab, parseAlpha(aStr));
+}
+
+let sharedColorCanvasCtx: CanvasRenderingContext2D | null | undefined;
+function getColorCanvasCtx(): CanvasRenderingContext2D | null {
+  if (sharedColorCanvasCtx !== undefined) return sharedColorCanvasCtx;
+  if (typeof document === 'undefined') {
+    sharedColorCanvasCtx = null;
+    return null;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    sharedColorCanvasCtx = canvas.getContext('2d', { willReadFrequently: true });
+  } catch {
+    sharedColorCanvasCtx = null;
+  }
+  return sharedColorCanvasCtx;
+}
+
+function resolveColorViaCanvas(expr: string): string | null {
+  const ctx = getColorCanvasCtx();
+  if (!ctx) return null;
+
+  const sentinelA = 'rgba(1, 2, 3, 0.5)';
+  const sentinelB = 'rgba(4, 5, 6, 0.5)';
+
+  ctx.fillStyle = sentinelA;
+  ctx.fillStyle = expr;
+  let parsed = ctx.fillStyle;
+
+  if (parsed === sentinelA) {
+    ctx.fillStyle = sentinelB;
+    ctx.fillStyle = expr;
+    parsed = ctx.fillStyle;
+    if (parsed === sentinelB) {
+      return null;
+    }
   }
 
-  const lStr = colorValues[0];
-  const cStr = colorValues[1];
-  const hStr = colorValues[2];
-
-  if (lStr.includes('var') || cStr.includes('var') || hStr.includes('var')) {
-    return 'rgb(59, 130, 246)';
-  }
-
-  let resolvedAlpha: string | undefined = undefined;
-  if (alphaPart) {
-    if (alphaPart.includes('var')) {
-      const fallbackMatch = alphaPart.match(/,\s*([0-9.]+)/);
-      if (fallbackMatch) {
-        resolvedAlpha = fallbackMatch[1];
-      } else {
-        resolvedAlpha = '1';
+  if (typeof parsed === 'string') {
+    const lower = parsed.trim().toLowerCase();
+    if (lower.startsWith('#')) {
+      const hex = lower.slice(1);
+      if (hex.length === 6) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        return `rgb(${r}, ${g}, ${b})`;
       }
-    } else {
-      resolvedAlpha = alphaPart;
+      if (hex.length === 8) {
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        const a = Number((parseInt(hex.slice(6, 8), 16) / 255).toFixed(4));
+        return `rgba(${r}, ${g}, ${b}, ${a})`;
+      }
+    }
+    if (lower.startsWith('rgb(') || lower.startsWith('rgba(')) {
+      return parsed;
+    }
+    if (lower.startsWith('oklab(')) {
+      return resolveOklabContent(parsed.slice(6, -1));
+    }
+    if (lower.startsWith('oklch(')) {
+      return resolveOklchContent(parsed.slice(6, -1));
     }
   }
 
   try {
-    return oklchToRgb(lStr, cStr, hStr, resolvedAlpha);
-  } catch (e) {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillRect(0, 0, 1, 1);
+    const data = ctx.getImageData(0, 0, 1, 1).data;
+    const aByte = data[3];
+    if (aByte === 0) return 'rgba(0, 0, 0, 0)';
+    if (aByte === 255) return `rgb(${data[0]}, ${data[1]}, ${data[2]})`;
+    const alpha = aByte / 255;
+    const r = Math.min(255, Math.round(data[0] / alpha));
+    const g = Math.min(255, Math.round(data[1] / alpha));
+    const b = Math.min(255, Math.round(data[2] / alpha));
+    return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(4))})`;
+  } catch {
+    return null;
+  }
+}
+
+function splitSlashTopLevel(content: string): [string, string | undefined] {
+  let depth = 0;
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === '/' && depth === 0) {
+      return [content.slice(0, i).trim(), content.slice(i + 1).trim()];
+    }
+  }
+  return [content.trim(), undefined];
+}
+
+function extractAlphaFallback(alphaPart?: string): string | undefined {
+  if (!alphaPart) return undefined;
+  if (alphaPart.includes('var(')) {
+    const fallbackMatch = alphaPart.match(/,\s*([0-9.]+%?)/);
+    return fallbackMatch ? fallbackMatch[1] : '1';
+  }
+  return alphaPart;
+}
+
+function resolveOklchContent(content: string): string {
+  const [colorPart, alphaPart] = splitSlashTopLevel(content);
+  const colorValues = colorPart.split(/\s+/).filter(Boolean);
+
+  if (
+    colorValues.length < 3 ||
+    colorPart.includes('var(') ||
+    colorPart.includes('calc(') ||
+    colorPart.toLowerCase().startsWith('from ')
+  ) {
+    if (!content.includes('var(')) {
+      const viaCanvas = resolveColorViaCanvas(`oklch(${content})`);
+      if (viaCanvas) return viaCanvas;
+    }
+    return 'rgb(59, 130, 246)';
+  }
+
+  try {
+    return oklchToRgb(colorValues[0], colorValues[1], colorValues[2], extractAlphaFallback(alphaPart));
+  } catch {
     return 'rgb(59, 130, 246)';
   }
 }
 
-export function replaceOklchWithRgb(text: string): string {
+function resolveOklabContent(content: string): string {
+  const [colorPart, alphaPart] = splitSlashTopLevel(content);
+  const colorValues = colorPart.split(/\s+/).filter(Boolean);
+
+  if (
+    colorValues.length < 3 ||
+    colorPart.includes('var(') ||
+    colorPart.includes('calc(') ||
+    colorPart.toLowerCase().startsWith('from ')
+  ) {
+    if (!content.includes('var(')) {
+      const viaCanvas = resolveColorViaCanvas(`oklab(${content})`);
+      if (viaCanvas) return viaCanvas;
+    }
+    return 'rgb(59, 130, 246)';
+  }
+
+  try {
+    return oklabToRgb(colorValues[0], colorValues[1], colorValues[2], extractAlphaFallback(alphaPart));
+  } catch {
+    return 'rgb(59, 130, 246)';
+  }
+}
+
+function substituteRootVars(expr: string, rootStyle?: CSSStyleDeclaration | null): string {
+  if (!rootStyle || !expr.includes('var(')) return expr;
+  return expr.replace(/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\s*\)/g, (full, varName, fallback) => {
+    const resolved = rootStyle.getPropertyValue(varName)?.trim();
+    if (resolved) return resolved;
+    return fallback ? fallback.trim() : full;
+  });
+}
+
+export function replaceUnsupportedColorsWithRgb(
+  text: string,
+  rootStyle?: CSSStyleDeclaration | null
+): string {
   if (!text || typeof text !== 'string') return text;
+
+  const fnPattern = /(^|[^a-z0-9_-])(oklch|oklab|color-mix|lab|lch|hwb|color|light-dark)\s*\(/gi;
   let index = 0;
   let result = '';
 
   while (index < text.length) {
-    const oklchIndex = text.toLowerCase().indexOf('oklch(', index);
-    if (oklchIndex === -1) {
+    fnPattern.lastIndex = index;
+    const match = fnPattern.exec(text);
+    if (!match) {
       result += text.slice(index);
       break;
     }
 
-    result += text.slice(index, oklchIndex);
+    const prefix = match[1];
+    const fnName = match[2].toLowerCase();
+    const fnStart = match.index + prefix.length;
+    const openParenIndex = text.indexOf('(', fnStart);
+
+    result += text.slice(index, fnStart);
 
     let parenCount = 1;
-    let scanIndex = oklchIndex + 6;
+    let scanIndex = openParenIndex + 1;
     while (scanIndex < text.length && parenCount > 0) {
-      const char = text[scanIndex];
-      if (char === '(') {
-        parenCount++;
-      } else if (char === ')') {
-        parenCount--;
-      }
+      const ch = text[scanIndex];
+      if (ch === '(') parenCount++;
+      else if (ch === ')') parenCount--;
       scanIndex++;
     }
 
-    const oklchContent = text.slice(oklchIndex + 6, scanIndex - 1);
-    const resolvedColor = resolveOklchContent(oklchContent);
-    result += resolvedColor;
+    const inner = text.slice(openParenIndex + 1, scanIndex - 1);
+
+    if (fnName === 'oklch') {
+      result += resolveOklchContent(inner);
+    } else if (fnName === 'oklab') {
+      result += resolveOklabContent(inner);
+    } else if (fnName === 'color-mix') {
+      const normalizedInner = replaceUnsupportedColorsWithRgb(substituteRootVars(inner, rootStyle), rootStyle);
+      if (!normalizedInner.includes('var(')) {
+        const resolved = resolveColorViaCanvas(`color-mix(${normalizedInner})`);
+        result += resolved ?? `color-mix(${normalizedInner})`;
+      } else {
+        result += `color-mix(${normalizedInner})`;
+      }
+    } else {
+      const normalizedInner = replaceUnsupportedColorsWithRgb(substituteRootVars(inner, rootStyle), rootStyle);
+      if (!normalizedInner.includes('var(')) {
+        const resolved = resolveColorViaCanvas(`${fnName}(${normalizedInner})`);
+        result += resolved ?? 'rgb(59, 130, 246)';
+      } else {
+        result += `${fnName}(${normalizedInner})`;
+      }
+    }
 
     index = scanIndex;
   }
 
+  // Strip CSS Color 4 gradient interpolation keywords (e.g., "linear-gradient(to right in oklab, ...)" or "--tw-gradient-position: to right in oklab;")
+  result = result.replace(
+    /\s+in\s+(?:oklab|oklch|lab|lch|srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65|hsl|hwb)(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?(?=\s*(?:,|\)|;|}|$))/gi,
+    ''
+  );
+  result = result.replace(
+    /(\(\s*|:\s*)in\s+(?:oklab|oklch|lab|lch|srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65|hsl|hwb)(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?\s*,\s*/gi,
+    '$1'
+  );
+
   return result;
+}
+
+export function replaceOklchWithRgb(text: string): string {
+  return replaceUnsupportedColorsWithRgb(text);
 }
 
 /**
@@ -197,11 +396,14 @@ export async function downloadElementAsPDF({
         letterRendering: true,
         backgroundColor: '#FFFFFF',
         onclone: (clonedDoc: Document) => {
+          const win = clonedDoc.defaultView || window;
+          const rootStyle = win.getComputedStyle(clonedDoc.documentElement);
+
           // 1. Sanitize all <style> blocks in cloned document
           const styleTags = Array.from(clonedDoc.querySelectorAll('style'));
           styleTags.forEach((styleTag) => {
-            if (styleTag.textContent) {
-              styleTag.textContent = replaceOklchWithRgb(styleTag.textContent);
+            if (styleTag.textContent && UNSUPPORTED_COLOR_PATTERN.test(styleTag.textContent)) {
+              styleTag.textContent = replaceUnsupportedColorsWithRgb(styleTag.textContent, rootStyle);
             }
           });
 
@@ -213,9 +415,9 @@ export async function downloadElementAsPDF({
               const sheet = Array.from(document.styleSheets).find((s) => s.href === href);
               if (sheet) {
                 const rules = Array.from(sheet.cssRules || []).map((r) => r.cssText).join('\n');
-                if (rules && rules.toLowerCase().includes('oklch')) {
+                if (rules && UNSUPPORTED_COLOR_PATTERN.test(rules)) {
                   const newStyle = clonedDoc.createElement('style');
-                  newStyle.textContent = replaceOklchWithRgb(rules);
+                  newStyle.textContent = replaceUnsupportedColorsWithRgb(rules, rootStyle);
                   link.parentNode?.replaceChild(newStyle, link);
                 }
               }
@@ -224,39 +426,48 @@ export async function downloadElementAsPDF({
             }
           });
 
-          // 3. Convert all inline styles with oklch
+          // 3. Convert all inline styles containing unsupported colors
           const elementsWithStyle = Array.from(clonedDoc.querySelectorAll('[style]'));
           elementsWithStyle.forEach((el) => {
             const styleAttr = el.getAttribute('style');
-            if (styleAttr && styleAttr.toLowerCase().includes('oklch')) {
-              el.setAttribute('style', replaceOklchWithRgb(styleAttr));
+            if (styleAttr && UNSUPPORTED_COLOR_PATTERN.test(styleAttr)) {
+              el.setAttribute('style', replaceUnsupportedColorsWithRgb(styleAttr, rootStyle));
             }
           });
 
-          // 4. Inspect computed styles on all elements and convert any property containing oklch
+          // 4. Inspect computed styles on all elements and convert any color property html2canvas parses
           const allElements = Array.from(clonedDoc.querySelectorAll('*')) as HTMLElement[];
-          const win = clonedDoc.defaultView || window;
+          const colorProps = [
+            'color',
+            'background-color',
+            'background-image',
+            'border-top-color',
+            'border-right-color',
+            'border-bottom-color',
+            'border-left-color',
+            'outline-color',
+            'text-decoration-color',
+            'text-shadow',
+            'box-shadow',
+            'list-style-image',
+            '-webkit-text-stroke-color',
+            'column-rule-color',
+            'caret-color',
+            'accent-color',
+            'fill',
+            'stroke',
+            'stop-color',
+            'flood-color',
+            'lighting-color',
+          ] as const;
+
           allElements.forEach((el) => {
             try {
               const computed = win.getComputedStyle(el);
-              const colorProps = [
-                'color',
-                'background-color',
-                'border-color',
-                'border-top-color',
-                'border-right-color',
-                'border-bottom-color',
-                'border-left-color',
-                'outline-color',
-                'fill',
-                'stroke',
-                'box-shadow',
-              ] as const;
-
               colorProps.forEach((prop) => {
                 const val = computed.getPropertyValue(prop);
-                if (val && val.toLowerCase().includes('oklch')) {
-                  el.style.setProperty(prop, replaceOklchWithRgb(val), 'important');
+                if (val && UNSUPPORTED_COLOR_PATTERN.test(val)) {
+                  el.style.setProperty(prop, replaceUnsupportedColorsWithRgb(val, rootStyle), 'important');
                 }
               });
             } catch (e) {
