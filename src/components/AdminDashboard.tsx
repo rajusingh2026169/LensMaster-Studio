@@ -34,19 +34,20 @@ import {
   Eye,
   Check,
   Ban,
-  Upload,
   Receipt,
   Printer,
-  Clock
+  Clock,
+  Download
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { dbAdmin, dbSystemSettings, dbPlatformPayments, DEFAULT_PLATFORM_PAYMENT_SETTINGS } from '../services/dbService';
 import defaultAppLogo from '../assets/logo.jpg';
 import { sendPasswordResetEmail, getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
-import { auth, firebaseConfig, uploadPlatformQrImage } from '../firebase';
+import { auth, firebaseConfig } from '../firebase';
 import { initializeApp, getApps } from 'firebase/app';
 import { PlatformPaymentSettings, SubscriptionPaymentRecord } from '../types';
 import { printElement } from '../utils/printPdfUtils';
+import { validateUpiId, generateUpiQrDataUrl, downloadQrDataUrl } from '../utils/upiQrUtils';
 
 interface AdminDashboardProps {
   currentAdminRole: 'admin' | 'super_admin';
@@ -70,8 +71,12 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
   const [paymentSettings, setPaymentSettings] = useState<PlatformPaymentSettings>({
     ...DEFAULT_PLATFORM_PAYMENT_SETTINGS
   });
+  const [paymentSettingsLoaded, setPaymentSettingsLoaded] = useState(false);
   const [savingPaymentSettings, setSavingPaymentSettings] = useState(false);
-  const [uploadingQr, setUploadingQr] = useState(false);
+  const [generatedQrPreview, setGeneratedQrPreview] = useState<string>('');
+  const [generatedUpiUri, setGeneratedUpiUri] = useState<string>('');
+  const [qrGenError, setQrGenError] = useState<string | null>(null);
+  const [generatingQr, setGeneratingQr] = useState(false);
   const [paymentRequests, setPaymentRequests] = useState<SubscriptionPaymentRecord[]>([]);
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [paymentSearch, setPaymentSearch] = useState('');
@@ -96,6 +101,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
   useEffect(() => {
     const unsubSettings = dbPlatformPayments.subscribePaymentSettings((cfg) => {
       setPaymentSettings(cfg);
+      setPaymentSettingsLoaded(true);
     });
     const unsubPayments = dbPlatformPayments.subscribeAllPaymentRequests((reqs) => {
       setPaymentRequests(reqs);
@@ -105,6 +111,74 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
       unsubPayments();
     };
   }, []);
+
+  // Automatically regenerate UPI QR code whenever UPI ID, Account Holder Name, or UPI toggle changes
+  useEffect(() => {
+    let cancelled = false;
+
+    const regenerateQr = async () => {
+      if (!paymentSettings.upiEnabled) {
+        setGeneratedQrPreview('');
+        setGeneratedUpiUri('');
+        setQrGenError(null);
+        setGeneratingQr(false);
+        return;
+      }
+
+      const rawUpi = (paymentSettings.upiId || '').trim();
+      if (!rawUpi) {
+        setGeneratedQrPreview('');
+        setGeneratedUpiUri('');
+        setQrGenError(paymentSettingsLoaded ? 'Enter a valid UPI ID (e.g. lensmaster@okaxis) to generate the QR code.' : null);
+        setGeneratingQr(false);
+        return;
+      }
+
+      const validation = validateUpiId(rawUpi);
+      if (!validation.valid) {
+        setGeneratedQrPreview('');
+        setGeneratedUpiUri('');
+        setQrGenError(validation.error || 'Invalid UPI ID format.');
+        setGeneratingQr(false);
+        return;
+      }
+
+      setGeneratingQr(true);
+      setQrGenError(null);
+      try {
+        const { uri, dataUrl } = await generateUpiQrDataUrl({
+          upiId: validation.normalized,
+          accountName: paymentSettings.accountHolderName || 'LensMaster Studio',
+          width: 320
+        });
+        if (!cancelled) {
+          setGeneratedUpiUri(uri);
+          setGeneratedQrPreview(dataUrl);
+          setQrGenError(null);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setGeneratedQrPreview('');
+          setGeneratedUpiUri('');
+          setQrGenError(err?.message || 'Unable to generate UPI QR code.');
+        }
+      } finally {
+        if (!cancelled) {
+          setGeneratingQr(false);
+        }
+      }
+    };
+
+    regenerateQr();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    paymentSettings.upiEnabled,
+    paymentSettings.upiId,
+    paymentSettings.accountHolderName,
+    paymentSettingsLoaded
+  ]);
   
   // Search and filter states
   const [studioSearch, setStudioSearch] = useState('');
@@ -205,15 +279,67 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
       setFormError('Please enable at least one payment method (UPI Payment or Bank Transfer).');
       return;
     }
+
     setFormError(null);
     setFormSuccess(null);
+
+    let nextQrCodeUrl = paymentSettings.qrCodeUrl || '';
+    let normalizedUpiId = (paymentSettings.upiId || '').trim();
+
+    if (paymentSettings.upiEnabled) {
+      const check = validateUpiId(normalizedUpiId);
+      if (!check.valid) {
+        setFormError(check.error || 'Please enter a valid UPI ID before saving.');
+        return;
+      }
+      normalizedUpiId = check.normalized;
+      try {
+        const qrResult = await generateUpiQrDataUrl({
+          upiId: normalizedUpiId,
+          accountName: paymentSettings.accountHolderName || 'LensMaster Studio',
+          width: 320
+        });
+        nextQrCodeUrl = qrResult.dataUrl;
+        setGeneratedQrPreview(qrResult.dataUrl);
+        setGeneratedUpiUri(qrResult.uri);
+      } catch (qrErr: any) {
+        setFormError(qrErr?.message || 'Failed to generate UPI QR code.');
+        return;
+      }
+    }
+
+    // Only require bank details when Bank Transfer is the sole enabled payment method
+    if (!paymentSettings.upiEnabled && paymentSettings.bankTransferEnabled) {
+      if (
+        !(paymentSettings.accountHolderName || '').trim() ||
+        !(paymentSettings.bankName || '').trim() ||
+        !(paymentSettings.accountNumber || '').trim() ||
+        !(paymentSettings.ifscCode || '').trim()
+      ) {
+        setFormError(
+          'Please enter Account Holder Name, Bank Name, Account Number, and IFSC Code for Bank Transfer.'
+        );
+        return;
+      }
+    }
+
     setSavingPaymentSettings(true);
     try {
+      const updatedPayload: PlatformPaymentSettings = {
+        ...paymentSettings,
+        upiId: normalizedUpiId,
+        qrCodeUrl: nextQrCodeUrl
+      };
       await dbPlatformPayments.savePaymentSettings(
-        paymentSettings,
+        updatedPayload,
         auth?.currentUser?.email || 'admin@lensmaster.com'
       );
-      setFormSuccess('Platform payment settings (UPI / Bank details & QR code) saved successfully!');
+      setPaymentSettings(updatedPayload);
+      setFormSuccess(
+        paymentSettings.upiEnabled
+          ? `Payment settings saved & UPI QR generated for ${normalizedUpiId}!`
+          : 'Bank Transfer payment settings saved successfully!'
+      );
     } catch (err: any) {
       setFormError(err?.message || 'Failed to save payment settings.');
     } finally {
@@ -221,21 +347,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
     }
   };
 
-  const handleQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFormError(null);
-    setUploadingQr(true);
-    try {
-      const url = await uploadPlatformQrImage(file);
-      setPaymentSettings((prev) => ({ ...prev, qrCodeUrl: url }));
-      setFormSuccess('UPI QR code uploaded. Click "Save Payment Settings" to publish it.');
-    } catch (err: any) {
-      setFormError(err?.message || 'Failed to upload QR code image.');
-    } finally {
-      setUploadingQr(false);
-      e.target.value = '';
+  const handleDownloadAdminQr = () => {
+    const src = generatedQrPreview || paymentSettings.qrCodeUrl;
+    if (!src) {
+      setFormError('No valid UPI QR code is available to download.');
+      return;
     }
+    const safeUpi = (paymentSettings.upiId || 'upi').replace(/[^a-zA-Z0-9._-]/g, '_');
+    downloadQrDataUrl(src, `LensMaster-UPI-QR-${safeUpi}.png`);
   };
 
   const handleConfirmApprovePayment = async () => {
@@ -1750,62 +1869,74 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       </div>
                     </div>
 
-                    {/* UPI QR Code Upload Card */}
+                    {/* Auto-Generated UPI QR Code Preview & Download Card */}
                     <div className="bg-[#070b13] border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
                       <div className="space-y-3">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                          UPI QR Code
-                        </h3>
-                        <div className="aspect-square max-h-60 mx-auto w-full rounded-2xl border-2 border-dashed border-slate-700 bg-[#0c1222] flex items-center justify-center overflow-hidden p-3">
-                          {paymentSettings.qrCodeUrl ? (
-                            <img
-                              src={paymentSettings.qrCodeUrl}
-                              alt="Super Admin UPI QR Code"
-                              className="max-h-full max-w-full object-contain rounded-lg bg-white p-1.5"
-                            />
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                            Generated UPI QR Code
+                          </h3>
+                          {paymentSettings.upiEnabled && generatedQrPreview && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                              <CheckCircle2 className="h-3 w-3" /> Live
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="aspect-square max-h-64 mx-auto w-full rounded-2xl border-2 border-dashed border-slate-700 bg-[#0c1222] flex items-center justify-center overflow-hidden p-3">
+                          {!paymentSettings.upiEnabled ? (
+                            <div className="text-center space-y-2 p-4">
+                              <Landmark className="h-10 w-10 text-slate-600 mx-auto" />
+                              <p className="text-[11px] text-slate-400">
+                                UPI Payment is disabled. Enable UPI Payment above to generate a scannable QR code.
+                              </p>
+                            </div>
+                          ) : generatingQr ? (
+                            <div className="text-center space-y-2 p-4">
+                              <Loader2 className="h-8 w-8 text-orange-500 animate-spin mx-auto" />
+                              <p className="text-[11px] text-slate-400">Generating UPI QR...</p>
+                            </div>
+                          ) : generatedQrPreview ? (
+                            <div className="bg-white rounded-xl p-2.5 shadow-md flex flex-col items-center">
+                              <img
+                                src={generatedQrPreview}
+                                alt={`UPI QR for ${paymentSettings.upiId}`}
+                                className="max-h-44 max-w-full object-contain"
+                              />
+                              <p className="text-[10px] font-mono font-bold text-slate-800 mt-1 truncate max-w-[180px]">
+                                {paymentSettings.upiId}
+                              </p>
+                            </div>
                           ) : (
                             <div className="text-center space-y-2 p-4">
                               <QrCode className="h-10 w-10 text-slate-600 mx-auto" />
-                              <p className="text-[11px] text-slate-400">
-                                Upload your PhonePe / GPay / Paytm / BHIM merchant QR image
+                              <p className="text-[11px] text-rose-400 leading-relaxed">
+                                {qrGenError || 'Enter a valid UPI ID (e.g. studio@okaxis) to preview QR.'}
                               </p>
                             </div>
                           )}
                         </div>
+
+                        {paymentSettings.upiEnabled && generatedUpiUri && (
+                          <div className="rounded-xl border border-slate-800 bg-[#0c1222] p-2.5 text-[10px] text-slate-400 font-mono break-all">
+                            {generatedUpiUri}
+                          </div>
+                        )}
                       </div>
 
                       <div className="space-y-2">
-                        <label
-                          className={`w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-xs font-bold text-white transition cursor-pointer ${
-                            !isSuper || uploadingQr ? 'opacity-50 pointer-events-none' : ''
-                          }`}
+                        <button
+                          type="button"
+                          disabled={!paymentSettings.upiEnabled || !generatedQrPreview}
+                          onClick={handleDownloadAdminQr}
+                          className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 px-4 py-2.5 text-xs font-bold text-white transition"
                         >
-                          {uploadingQr ? (
-                            <Loader2 className="h-4 w-4 animate-spin text-orange-500" />
-                          ) : (
-                            <Upload className="h-4 w-4 text-orange-500" />
-                          )}
-                          {uploadingQr ? 'Uploading QR...' : 'Upload UPI QR Code'}
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            onChange={handleQrUpload}
-                            disabled={!isSuper || uploadingQr}
-                            className="hidden"
-                          />
-                        </label>
-
-                        {paymentSettings.qrCodeUrl && isSuper && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPaymentSettings((prev) => ({ ...prev, qrCodeUrl: '' }))
-                            }
-                            className="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-2 text-[11px] font-bold text-rose-400 transition"
-                          >
-                            Remove QR Code
-                          </button>
-                        )}
+                          <Download className="h-4 w-4 text-orange-500" />
+                          Download Generated QR Code
+                        </button>
+                        <p className="text-[10px] text-slate-500 text-center">
+                          QR updates automatically whenever UPI ID or Account Holder Name changes. Bank details are optional when UPI is active.
+                        </p>
                       </div>
                     </div>
                   </div>

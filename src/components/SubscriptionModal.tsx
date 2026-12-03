@@ -32,6 +32,11 @@ import {
   SubscriptionPaymentRecord
 } from '../types';
 import { printElement, downloadElementAsPDF } from '../utils/printPdfUtils';
+import {
+  validateUpiId,
+  generateUpiQrDataUrl,
+  downloadQrDataUrl
+} from '../utils/upiQrUtils';
 import { useToast } from './Toast';
 
 interface SubscriptionModalProps {
@@ -164,7 +169,15 @@ export default function SubscriptionModal({
   const [platformSettings, setPlatformSettings] = useState<PlatformPaymentSettings>({
     ...DEFAULT_PLATFORM_PAYMENT_SETTINGS
   });
+  const [loadingPaymentSettings, setLoadingPaymentSettings] = useState(true);
   const [studioPayments, setStudioPayments] = useState<SubscriptionPaymentRecord[]>([]);
+
+  // Dynamic UPI QR generation state
+  const [checkoutTxRef, setCheckoutTxRef] = useState('');
+  const [generatedQrDataUrl, setGeneratedQrDataUrl] = useState('');
+  const [generatedUpiUri, setGeneratedUpiUri] = useState('');
+  const [generatingQr, setGeneratingQr] = useState(false);
+  const [qrError, setQrError] = useState<string | null>(null);
 
   // Checkout form state
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'bank_transfer'>('upi');
@@ -179,8 +192,10 @@ export default function SubscriptionModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setLoadingPaymentSettings(true);
     const unsubSettings = dbPlatformPayments.subscribePaymentSettings((cfg) => {
       setPlatformSettings(cfg);
+      setLoadingPaymentSettings(false);
       if (!cfg.upiEnabled && cfg.bankTransferEnabled) {
         setPaymentMethod('bank_transfer');
       } else if (cfg.upiEnabled) {
@@ -195,6 +210,91 @@ export default function SubscriptionModal({
       unsubPayments();
     };
   }, [isOpen, studioId]);
+
+  const currentPlan = studioProfile?.plan || 'Free Trial';
+  const studioName = studioProfile?.businessName || studioProfile?.studioName || 'Your Studio';
+  const subscriptionExpiry = studioProfile?.subscriptionExpiryDate || '';
+  const subscriptionStatus = studioProfile?.subscriptionStatus || 'active';
+
+  // Dynamically generate scannable UPI QR Code whenever plan, amount, or Super Admin UPI settings change
+  useEffect(() => {
+    let cancelled = false;
+
+    const buildQr = async () => {
+      if (!isOpen || viewMode !== 'checkout' || !checkoutSelection || loadingPaymentSettings) {
+        return;
+      }
+
+      if (!platformSettings.upiEnabled) {
+        setGeneratedQrDataUrl('');
+        setGeneratedUpiUri('');
+        setQrError(null);
+        setGeneratingQr(false);
+        return;
+      }
+
+      const check = validateUpiId(platformSettings.upiId);
+      if (!check.valid) {
+        setGeneratedQrDataUrl('');
+        setGeneratedUpiUri('');
+        setQrError(
+          check.error || 'Super Admin UPI ID is missing or invalid. Please contact support or use Bank Transfer.'
+        );
+        setGeneratingQr(false);
+        return;
+      }
+
+      setGeneratingQr(true);
+      setQrError(null);
+      try {
+        const refCode =
+          checkoutTxRef ||
+          `LM${(studioId || 'STD').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+        const note = `LensMaster ${checkoutSelection.tier.planId} ${studioName.slice(0, 20)}`;
+
+        const result = await generateUpiQrDataUrl({
+          upiId: check.normalized,
+          accountName: platformSettings.accountHolderName || 'LensMaster Studio',
+          amount: checkoutSelection.tier.amount,
+          transactionNote: note,
+          transactionRef: refCode,
+          width: 320
+        });
+
+        if (!cancelled) {
+          setGeneratedQrDataUrl(result.dataUrl);
+          setGeneratedUpiUri(result.uri);
+          setQrError(null);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setGeneratedQrDataUrl('');
+          setGeneratedUpiUri('');
+          setQrError(err?.message || 'Unable to generate UPI payment QR code.');
+        }
+      } finally {
+        if (!cancelled) {
+          setGeneratingQr(false);
+        }
+      }
+    };
+
+    buildQr();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isOpen,
+    viewMode,
+    checkoutSelection,
+    loadingPaymentSettings,
+    platformSettings.upiEnabled,
+    platformSettings.upiId,
+    platformSettings.accountHolderName,
+    checkoutTxRef,
+    studioId,
+    studioName
+  ]);
 
   const pendingPayment = useMemo(
     () => studioPayments.find((p) => p.status === 'pending') || null,
@@ -214,14 +314,15 @@ export default function SubscriptionModal({
 
   if (!isOpen) return null;
 
-  const currentPlan = studioProfile?.plan || 'Free Trial';
-  const studioName = studioProfile?.businessName || studioProfile?.studioName || 'Your Studio';
-  const subscriptionExpiry = studioProfile?.subscriptionExpiryDate || '';
-  const subscriptionStatus = studioProfile?.subscriptionStatus || 'active';
-
   const getSelectedTier = (plan: PlanCatalogItem): DurationTierPrice => {
     const dur = selectedDurationByPlan[plan.key] || plan.defaultDuration;
     return plan.durations.find((d) => d.duration === dur) || plan.durations[0];
+  };
+
+  const createCheckoutRef = (planId: string) => {
+    const prefix = (studioId || 'STD').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+    const tag = planId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+    return `LM${prefix}${tag}${Date.now().toString().slice(-4)}`;
   };
 
   const handleOpenCheckout = (plan: PlanCatalogItem, tier: DurationTierPrice) => {
@@ -232,6 +333,7 @@ export default function SubscriptionModal({
       return;
     }
     setCheckoutSelection({ plan, tier });
+    setCheckoutTxRef(createCheckoutRef(tier.planId));
     if (platformSettings.upiEnabled) {
       setPaymentMethod('upi');
     } else if (platformSettings.bankTransferEnabled) {
@@ -259,6 +361,12 @@ export default function SubscriptionModal({
       [matchedPlan.key]: matchedTier.duration
     }));
     setCheckoutSelection({ plan: matchedPlan, tier: matchedTier });
+    setCheckoutTxRef(createCheckoutRef(matchedTier.planId));
+    if (platformSettings.upiEnabled) {
+      setPaymentMethod('upi');
+    } else if (platformSettings.bankTransferEnabled) {
+      setPaymentMethod('bank_transfer');
+    }
     setTransactionId('');
     setPaymentDate(new Date().toISOString().split('T')[0]);
     setProofUrl('');
@@ -302,6 +410,29 @@ export default function SubscriptionModal({
     if (!platformSettings.upiEnabled && !platformSettings.bankTransferEnabled) {
       showError('Payment collection is not configured by Super Admin yet.');
       return;
+    }
+
+    const hasBankDetails = Boolean(
+      (platformSettings.accountNumber || '').trim() ||
+      (platformSettings.bankName || '').trim() ||
+      (platformSettings.ifscCode || '').trim()
+    );
+
+    if (paymentMethod === 'upi') {
+      if (!platformSettings.upiEnabled) {
+        showError('UPI payment is currently disabled.');
+        return;
+      }
+      const upiCheck = validateUpiId(platformSettings.upiId);
+      if (!upiCheck.valid) {
+        showError(upiCheck.error || 'Super Admin UPI ID is invalid.');
+        return;
+      }
+    } else if (paymentMethod === 'bank_transfer') {
+      if (!platformSettings.bankTransferEnabled || !hasBankDetails) {
+        showError('Bank transfer details are not configured by Super Admin.');
+        return;
+      }
     }
 
     const cleanUtr = transactionId.trim();
@@ -647,7 +778,12 @@ export default function SubscriptionModal({
                     </div>
                   </div>
 
-                  {!platformSettings.upiEnabled && !platformSettings.bankTransferEnabled ? (
+                  {loadingPaymentSettings ? (
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 flex flex-col items-center justify-center gap-2 text-xs text-slate-600">
+                      <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                      <span>Loading payment details...</span>
+                    </div>
+                  ) : !platformSettings.upiEnabled && !platformSettings.bankTransferEnabled ? (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-xs text-amber-800 flex items-start gap-2.5">
                       <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
                       <div>
@@ -661,111 +797,186 @@ export default function SubscriptionModal({
                     <>
                       {platformSettings.upiEnabled && (
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <h4 className="text-xs font-bold text-slate-900 flex items-center gap-2">
                               <QrCode className="h-4 w-4 text-blue-600" />
-                              Pay via UPI / QR Code
+                              Scan & Pay via UPI (GPay / PhonePe / Paytm)
                             </h4>
-                            {platformSettings.upiId && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyText(platformSettings.upiId, 'UPI ID')}
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700"
-                              >
-                                <Copy className="h-3.5 w-3.5" />
-                                Copy UPI ID
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="flex flex-col sm:flex-row items-center gap-4">
-                            {platformSettings.qrCodeUrl ? (
-                              <div className="h-40 w-40 rounded-xl border border-slate-200 bg-white p-2 shrink-0 flex items-center justify-center">
-                                <img
-                                  src={platformSettings.qrCodeUrl}
-                                  alt="Super Admin UPI QR Code"
-                                  className="max-h-full max-w-full object-contain"
-                                />
-                              </div>
-                            ) : (
-                              <div className="h-32 w-32 rounded-xl border border-dashed border-slate-300 bg-slate-50 shrink-0 flex flex-col items-center justify-center text-center p-2">
-                                <QrCode className="h-7 w-7 text-slate-400 mb-1" />
-                                <span className="text-[10px] text-slate-500">Use UPI ID</span>
-                              </div>
-                            )}
-
-                            <div className="space-y-1.5 text-xs flex-1 min-w-0">
-                              <p className="text-slate-500">Official UPI ID</p>
-                              <p className="font-mono font-bold text-slate-900 text-sm break-all bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                                {platformSettings.upiId || 'Not configured'}
-                              </p>
-                              {platformSettings.accountHolderName && (
-                                <p className="text-[11px] text-slate-600">
-                                  Payee: <strong>{platformSettings.accountHolderName}</strong>
-                                </p>
+                            <div className="flex items-center gap-2">
+                              {generatedQrDataUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    downloadQrDataUrl(
+                                      generatedQrDataUrl,
+                                      `LensMaster-${checkoutSelection.tier.planId.replace(/\s+/g, '-')}-QR.png`
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                  Save QR
+                                </button>
+                              )}
+                              {platformSettings.upiId && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyText(platformSettings.upiId, 'UPI ID')}
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                                >
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copy UPI ID
+                                </button>
                               )}
                             </div>
                           </div>
+
+                          {qrError ? (
+                            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 flex items-start gap-2.5 text-xs text-rose-800">
+                              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                              <div>
+                                <p className="font-bold">Unable to generate UPI QR Code</p>
+                                <p className="mt-0.5 text-[11px]">{qrError}</p>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col sm:flex-row items-center gap-4">
+                              <div className="w-44 rounded-xl border border-slate-200 bg-white p-2.5 shrink-0 flex flex-col items-center justify-center shadow-2xs">
+                                {generatingQr ? (
+                                  <div className="h-36 flex flex-col items-center justify-center gap-2">
+                                    <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                                    <span className="text-[10px] text-slate-500">Generating QR...</span>
+                                  </div>
+                                ) : generatedQrDataUrl ? (
+                                  <>
+                                    <img
+                                      src={generatedQrDataUrl}
+                                      alt={`UPI QR Code for ₹${checkoutSelection.tier.amount}`}
+                                      className="w-36 h-36 object-contain"
+                                    />
+                                    <span className="text-[11px] font-extrabold text-blue-700 mt-1 tabular-nums">
+                                      Pay ₹{checkoutSelection.tier.amount.toLocaleString('en-IN')}
+                                    </span>
+                                  </>
+                                ) : null}
+                              </div>
+
+                              <div className="space-y-2 text-xs flex-1 min-w-0 w-full">
+                                <div>
+                                  <p className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">
+                                    Official UPI ID
+                                  </p>
+                                  <p className="font-mono font-bold text-slate-900 text-sm break-all bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 mt-0.5">
+                                    {platformSettings.upiId}
+                                  </p>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                                  <div>
+                                    <span className="text-slate-500 block text-[10px]">Payee Name</span>
+                                    <strong className="text-slate-800">
+                                      {platformSettings.accountHolderName || 'LensMaster Studio'}
+                                    </strong>
+                                  </div>
+                                  <div>
+                                    <span className="text-slate-500 block text-[10px]">Reference</span>
+                                    <strong className="font-mono text-slate-800">{checkoutTxRef}</strong>
+                                  </div>
+                                </div>
+
+                                <p className="text-[10px] text-slate-500">
+                                  Amount ₹{checkoutSelection.tier.amount.toLocaleString('en-IN')} is pre-filled when scanned in Google Pay, PhonePe, Paytm, or BHIM.
+                                </p>
+
+                                {generatedUpiUri && (
+                                  <a
+                                    href={generatedUpiUri}
+                                    className="inline-flex sm:hidden items-center justify-center w-full gap-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 px-3 py-2 text-xs font-bold"
+                                  >
+                                    Open in UPI App
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      {platformSettings.bankTransferEnabled && (
-                        <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs">
-                          <div className="flex items-center justify-between">
-                            <h4 className="font-bold text-slate-900 flex items-center gap-2">
-                              <Landmark className="h-4 w-4 text-emerald-600" />
-                              Bank Transfer (NEFT / IMPS / RTGS)
-                            </h4>
-                            {platformSettings.accountNumber && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleCopyText(platformSettings.accountNumber, 'Account Number')
-                                }
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700"
-                              >
-                                <Copy className="h-3.5 w-3.5" />
-                                Copy A/C
-                              </button>
-                            )}
-                          </div>
+                      {(() => {
+                        const hasBankDetails = Boolean(
+                          (platformSettings.accountNumber || '').trim() ||
+                          (platformSettings.bankName || '').trim() ||
+                          (platformSettings.ifscCode || '').trim()
+                        );
+                        const shouldShowBank =
+                          platformSettings.bankTransferEnabled &&
+                          (!platformSettings.upiEnabled || hasBankDetails);
+                        if (!shouldShowBank) return null;
 
-                          <div className="grid grid-cols-2 gap-2.5 bg-slate-50 rounded-xl p-3 border border-slate-100">
-                            <div>
-                              <span className="text-[10px] text-slate-500 block">Account Holder</span>
-                              <span className="font-semibold text-slate-900">
-                                {platformSettings.accountHolderName || '-'}
-                              </span>
+                        return (
+                          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs">
+                            <div className="flex items-center justify-between">
+                              <h4 className="font-bold text-slate-900 flex items-center gap-2">
+                                <Landmark className="h-4 w-4 text-emerald-600" />
+                                Bank Transfer (NEFT / IMPS / RTGS)
+                              </h4>
+                              {platformSettings.accountNumber && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleCopyText(platformSettings.accountNumber, 'Account Number')
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700"
+                                >
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copy A/C
+                                </button>
+                              )}
                             </div>
-                            <div>
-                              <span className="text-[10px] text-slate-500 block">Bank Name</span>
-                              <span className="font-semibold text-slate-900">
-                                {platformSettings.bankName || '-'}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] text-slate-500 block">Account Number</span>
-                              <span className="font-mono font-bold text-slate-900">
-                                {platformSettings.accountNumber || '-'}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] text-slate-500 block">IFSC Code</span>
-                              <span className="font-mono font-bold text-slate-900">
-                                {platformSettings.ifscCode || '-'}
-                              </span>
-                            </div>
-                            {platformSettings.branchName && (
-                              <div className="col-span-2">
-                                <span className="text-[10px] text-slate-500 block">Branch</span>
-                                <span className="font-semibold text-slate-900">
-                                  {platformSettings.branchName}
-                                </span>
+
+                            {!hasBankDetails ? (
+                              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800">
+                                Bank transfer details have not been configured by Super Admin yet.
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-2 gap-2.5 bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <div>
+                                  <span className="text-[10px] text-slate-500 block">Account Holder</span>
+                                  <span className="font-semibold text-slate-900">
+                                    {platformSettings.accountHolderName || '-'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-500 block">Bank Name</span>
+                                  <span className="font-semibold text-slate-900">
+                                    {platformSettings.bankName || '-'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-500 block">Account Number</span>
+                                  <span className="font-mono font-bold text-slate-900">
+                                    {platformSettings.accountNumber || '-'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] text-slate-500 block">IFSC Code</span>
+                                  <span className="font-mono font-bold text-slate-900">
+                                    {platformSettings.ifscCode || '-'}
+                                  </span>
+                                </div>
+                                {platformSettings.branchName && (
+                                  <div className="col-span-2">
+                                    <span className="text-[10px] text-slate-500 block">Branch</span>
+                                    <span className="font-semibold text-slate-900">
+                                      {platformSettings.branchName}
+                                    </span>
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {platformSettings.paymentInstructions && (
                         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-[11px] text-slate-600 whitespace-pre-line">
@@ -807,7 +1018,12 @@ export default function SubscriptionModal({
                           {platformSettings.upiEnabled && (
                             <option value="upi">UPI / QR Code</option>
                           )}
-                          {platformSettings.bankTransferEnabled && (
+                          {platformSettings.bankTransferEnabled &&
+                            (Boolean(
+                              (platformSettings.accountNumber || '').trim() ||
+                              (platformSettings.bankName || '').trim() ||
+                              (platformSettings.ifscCode || '').trim()
+                            ) || !platformSettings.upiEnabled) && (
                             <option value="bank_transfer">Bank Transfer (NEFT/IMPS)</option>
                           )}
                         </select>
