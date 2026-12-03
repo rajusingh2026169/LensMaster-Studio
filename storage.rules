@@ -1,0 +1,45 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'admin@lensmaster.com' ||
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'super_admin'
+      );
+    }
+
+    function isStudioMember(studioId) {
+      return isSignedIn() && (
+        request.auth.uid == studioId ||
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.studioId == studioId
+      );
+    }
+
+    // Super Admin UPI QR Code & Platform Payment Assets
+    match /platform_payment_assets/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin()
+                   && request.resource.size <= 3 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+
+    // Studio Subscription Payment Proof Screenshots & PDFs
+    match /payment_proofs/{studioId}/{fileName} {
+      allow read: if isSuperAdmin() || isStudioMember(studioId);
+      allow create: if isStudioMember(studioId)
+                    && request.resource.size <= 5 * 1024 * 1024
+                    && (request.resource.contentType.matches('image/.*')
+                        || request.resource.contentType == 'application/pdf');
+      allow update, delete: if isSuperAdmin();
+    }
+  }
+}

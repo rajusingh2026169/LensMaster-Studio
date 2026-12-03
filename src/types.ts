@@ -660,3 +660,56 @@ export interface StudioPackage {
   updatedAt: string;
 }
 
+// Super Admin Platform Payment & Subscription Verification Types
+export interface PlatformPaymentSettings {
+  upiId: string;
+  accountHolderName: string;
+  bankName: string;
+  accountNumber: string;
+  ifscCode: string;
+  branchName: string;
+  qrCodeUrl: string;
+  paymentInstructions: string;
+  upiEnabled: boolean;
+  bankTransferEnabled: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export type SubscriptionPaymentStatus = 'pending' | 'approved' | 'rejected';
+
+export type SubscriptionBillingDuration = '1_month' | '3_months' | '6_months' | '1_year';
+
+export interface SubscriptionPaymentRecord {
+  id: string;
+  studioId: string;
+  studioName: string;
+  studioEmail?: string;
+  studioMobile?: string;
+  planId: string;
+  planName: string;
+  billingDuration: SubscriptionBillingDuration;
+  billingDurationLabel: string;
+  validityDays: number;
+  amount: number;
+  paymentMethod: 'upi' | 'bank_transfer';
+  transactionId: string;
+  paymentProofUrl: string;
+  paymentProofFileName?: string;
+  paymentProofType?: string;
+  paymentDate: string;
+  status: SubscriptionPaymentStatus;
+  rejectionReason?: string;
+  adminNotes?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  receiptNumber?: string;
+  subscriptionStartDate?: string;
+  subscriptionExpiryDate?: string;
+  submittedByUid: string;
+  submittedByEmail?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+

@@ -13,9 +13,11 @@ import {
   serverTimestamp,
   Timestamp,
   writeBatch,
+  where,
+  runTransaction,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
-import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus } from '../types';
+import { db, auth, handleFirestoreError, OperationType } from '../firebase';
+import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus, PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionBillingDuration } from '../types';
 
 /**
  * Utility function to recursively strip keys with `undefined` values from an object.
@@ -3062,6 +3064,408 @@ export const dbSystemSettings = {
     }), { merge: true });
   }
 };
+
+// ==========================================
+// 7. SUPER ADMIN PAYMENT SETTINGS & SUBSCRIPTION VERIFICATION SERVICE
+// ==========================================
+
+export const DEFAULT_PLATFORM_PAYMENT_SETTINGS: PlatformPaymentSettings = {
+  upiId: '',
+  accountHolderName: '',
+  bankName: '',
+  accountNumber: '',
+  ifscCode: '',
+  branchName: '',
+  qrCodeUrl: '',
+  paymentInstructions:
+    '1. Complete payment using the UPI QR code, UPI ID, or Bank Transfer details above.\n2. Copy the 12-digit UTR / Transaction ID from your payment app.\n3. Upload a clear screenshot of the payment confirmation and submit for verification.',
+  upiEnabled: true,
+  bankTransferEnabled: true
+};
+
+export const dbPlatformPayments = {
+  subscribePaymentSettings: (callback: (settings: PlatformPaymentSettings) => void) => {
+    const docRef = doc(db, 'platform_settings', 'payment_settings');
+    return onSnapshot(
+      docRef,
+      (docSnap) => {
+        if (docSnap.exists()) {
+          callback({
+            ...DEFAULT_PLATFORM_PAYMENT_SETTINGS,
+            ...(docSnap.data() as Partial<PlatformPaymentSettings>)
+          });
+        } else {
+          callback({ ...DEFAULT_PLATFORM_PAYMENT_SETTINGS });
+        }
+      },
+      (err) => {
+        console.warn('Platform payment settings fetch warning:', err?.message || err);
+        callback({ ...DEFAULT_PLATFORM_PAYMENT_SETTINGS });
+      }
+    );
+  },
+
+  getPaymentSettings: async (): Promise<PlatformPaymentSettings> => {
+    try {
+      const docRef = doc(db, 'platform_settings', 'payment_settings');
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        return {
+          ...DEFAULT_PLATFORM_PAYMENT_SETTINGS,
+          ...(docSnap.data() as Partial<PlatformPaymentSettings>)
+        };
+      }
+    } catch (err) {
+      console.warn('Failed to fetch platform payment settings:', err);
+    }
+    return { ...DEFAULT_PLATFORM_PAYMENT_SETTINGS };
+  },
+
+  savePaymentSettings: async (
+    settings: PlatformPaymentSettings,
+    adminEmail: string
+  ): Promise<void> => {
+    const docRef = doc(db, 'platform_settings', 'payment_settings');
+    const now = new Date().toISOString();
+    await setDoc(
+      docRef,
+      cleanUndefined({
+        ...settings,
+        upiId: (settings.upiId || '').trim(),
+        accountHolderName: (settings.accountHolderName || '').trim(),
+        bankName: (settings.bankName || '').trim(),
+        accountNumber: (settings.accountNumber || '').trim(),
+        ifscCode: (settings.ifscCode || '').trim().toUpperCase(),
+        branchName: (settings.branchName || '').trim(),
+        paymentInstructions: (settings.paymentInstructions || '').trim(),
+        updatedBy: adminEmail || 'admin@lensmaster.com',
+        updatedAt: now
+      }),
+      { merge: true }
+    );
+    await dbAdmin.logAction(
+      'PAYMENT_SETTINGS_UPDATED',
+      `Super Admin updated platform UPI/Bank payment settings (UPI: ${settings.upiEnabled ? 'ON' : 'OFF'}, Bank: ${settings.bankTransferEnabled ? 'ON' : 'OFF'})`
+    );
+  },
+
+  subscribeStudioPayments: (
+    studioId: string,
+    callback: (payments: SubscriptionPaymentRecord[]) => void
+  ) => {
+    if (!studioId || studioId === 'admin') {
+      callback([]);
+      return () => {};
+    }
+    const q = query(
+      collection(db, 'subscription_payments'),
+      where('studioId', '==', studioId)
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list: SubscriptionPaymentRecord[] = [];
+        snap.forEach((d) => {
+          list.push({ id: d.id, ...(d.data() as Omit<SubscriptionPaymentRecord, 'id'>) });
+        });
+        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        callback(list);
+      },
+      (err) => {
+        console.warn('Studio subscription payments listener error:', err?.message || err);
+        callback([]);
+      }
+    );
+  },
+
+  subscribeAllPaymentRequests: (
+    callback: (payments: SubscriptionPaymentRecord[]) => void
+  ) => {
+    const colRef = collection(db, 'subscription_payments');
+    return onSnapshot(
+      colRef,
+      (snap) => {
+        const list: SubscriptionPaymentRecord[] = [];
+        snap.forEach((d) => {
+          list.push({ id: d.id, ...(d.data() as Omit<SubscriptionPaymentRecord, 'id'>) });
+        });
+        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        callback(list);
+      },
+      (err) => {
+        console.error('Admin subscription payment requests listener error:', err);
+        callback([]);
+      }
+    );
+  },
+
+  getAllPaymentRequests: async (): Promise<SubscriptionPaymentRecord[]> => {
+    const colRef = collection(db, 'subscription_payments');
+    const snap = await getDocs(colRef);
+    const list: SubscriptionPaymentRecord[] = [];
+    snap.forEach((d) => {
+      list.push({ id: d.id, ...(d.data() as Omit<SubscriptionPaymentRecord, 'id'>) });
+    });
+    list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return list;
+  },
+
+  submitPaymentRequest: async (payload: {
+    studioId: string;
+    studioName: string;
+    studioEmail?: string;
+    studioMobile?: string;
+    planId: string;
+    planName: string;
+    billingDuration: SubscriptionBillingDuration;
+    billingDurationLabel: string;
+    validityDays: number;
+    amount: number;
+    paymentMethod: 'upi' | 'bank_transfer';
+    transactionId: string;
+    paymentProofUrl: string;
+    paymentProofFileName?: string;
+    paymentProofType?: string;
+    paymentDate: string;
+  }): Promise<string> => {
+    const currentUser = auth?.currentUser;
+    if (!currentUser) {
+      throw new Error('You must be signed in to submit a subscription payment.');
+    }
+
+    const normalizedUtr = payload.transactionId.trim().toUpperCase();
+    if (normalizedUtr.length < 4) {
+      throw new Error('Please enter a valid Transaction ID / UTR (minimum 4 characters).');
+    }
+    if (!payload.paymentProofUrl) {
+      throw new Error('Please upload your payment proof screenshot or receipt.');
+    }
+    if (!(payload.amount > 0)) {
+      throw new Error('Selected plan payable amount must be greater than zero.');
+    }
+
+    // Prevent duplicate pending verification or duplicate UTR reuse for this studio
+    const existingSnap = await getDocs(
+      query(
+        collection(db, 'subscription_payments'),
+        where('studioId', '==', payload.studioId)
+      )
+    );
+    let hasPending = false;
+    let hasDuplicateUtr = false;
+    existingSnap.forEach((d) => {
+      const rec = d.data() as SubscriptionPaymentRecord;
+      if (rec.status === 'pending') {
+        hasPending = true;
+      }
+      if (
+        rec.status !== 'rejected' &&
+        (rec.transactionId || '').trim().toUpperCase() === normalizedUtr
+      ) {
+        hasDuplicateUtr = true;
+      }
+    });
+
+    if (hasPending) {
+      throw new Error(
+        'A payment verification request is already pending for your studio. Please wait for Super Admin review.'
+      );
+    }
+    if (hasDuplicateUtr) {
+      throw new Error(
+        `Transaction ID / UTR "${normalizedUtr}" has already been submitted. Please use a unique transaction reference.`
+      );
+    }
+
+    const now = new Date().toISOString();
+    const docRef = doc(collection(db, 'subscription_payments'));
+    await setDoc(
+      docRef,
+      cleanUndefined({
+        id: docRef.id,
+        studioId: payload.studioId,
+        studioName: payload.studioName,
+        studioEmail: payload.studioEmail || currentUser.email || '',
+        studioMobile: payload.studioMobile || '',
+        planId: payload.planId,
+        planName: payload.planName,
+        billingDuration: payload.billingDuration,
+        billingDurationLabel: payload.billingDurationLabel,
+        validityDays: payload.validityDays,
+        amount: Number(payload.amount),
+        paymentMethod: payload.paymentMethod,
+        transactionId: normalizedUtr,
+        paymentProofUrl: payload.paymentProofUrl,
+        paymentProofFileName: payload.paymentProofFileName || 'payment-proof',
+        paymentProofType: payload.paymentProofType || 'image/jpeg',
+        paymentDate: payload.paymentDate || now.split('T')[0],
+        status: 'pending',
+        submittedByUid: currentUser.uid,
+        submittedByEmail: currentUser.email || '',
+        createdAt: now,
+        updatedAt: now
+      })
+    );
+    return docRef.id;
+  },
+
+  approvePaymentRequest: async (
+    paymentId: string,
+    adminEmail: string,
+    adminNotes?: string
+  ): Promise<{
+    receiptNumber: string;
+    subscriptionStartDate: string;
+    subscriptionExpiryDate: string;
+  }> => {
+    const payRef = doc(db, 'subscription_payments', paymentId);
+
+    const result = await runTransaction(db, async (tx) => {
+      const paySnap = await tx.get(payRef);
+      if (!paySnap.exists()) {
+        throw new Error('Payment request record not found.');
+      }
+      const payData = paySnap.data() as SubscriptionPaymentRecord;
+      if (payData.status !== 'pending') {
+        throw new Error(
+          `This payment has already been ${payData.status} and cannot be verified again.`
+        );
+      }
+
+      const studioRef = doc(db, 'studios', payData.studioId);
+      const studioSnap = await tx.get(studioRef);
+      if (!studioSnap.exists()) {
+        throw new Error(`Target studio (${payData.studioId}) record does not exist.`);
+      }
+      const studioData = studioSnap.data() as any;
+
+      const now = new Date();
+      const startIso = now.toISOString();
+
+      // If studio already has an active paid plan not expired yet, extend from current expiry; otherwise from now
+      let anchorDate = now;
+      if (
+        studioData?.subscriptionStatus === 'active' &&
+        studioData?.plan &&
+        !String(studioData.plan).toLowerCase().includes('trial') &&
+        studioData?.subscriptionExpiryDate
+      ) {
+        const existingExpiry = new Date(studioData.subscriptionExpiryDate);
+        if (!Number.isNaN(existingExpiry.getTime()) && existingExpiry > now) {
+          anchorDate = existingExpiry;
+        }
+      }
+
+      const validityDays = Number(payData.validityDays) > 0 ? Number(payData.validityDays) : 30;
+      const expiryDate = new Date(anchorDate.getTime() + validityDays * 24 * 60 * 60 * 1000);
+      const expiryIso = expiryDate.toISOString();
+
+      const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const receiptNumber = `SUB-RCP-${ym}-${paymentId.slice(0, 6).toUpperCase()}`;
+
+      const planLower = (payData.planId || payData.planName || '').toLowerCase();
+      const isPremium = planLower.includes('premium') || planLower.includes('enterprise');
+
+      tx.update(
+        payRef,
+        cleanUndefined({
+          status: 'approved',
+          verifiedBy: adminEmail || 'admin@lensmaster.com',
+          verifiedAt: startIso,
+          receiptNumber,
+          subscriptionStartDate: startIso,
+          subscriptionExpiryDate: expiryIso,
+          adminNotes: (adminNotes || '').trim() || undefined,
+          updatedAt: startIso
+        })
+      );
+
+      tx.update(
+        studioRef,
+        cleanUndefined({
+          plan: payData.planId || payData.planName,
+          isPremium,
+          subscriptionStatus: 'active',
+          subscriptionStartDate: startIso,
+          subscriptionExpiryDate: expiryIso,
+          lastPaymentId: paymentId,
+          lastReceiptNumber: receiptNumber,
+          updatedAt: startIso
+        })
+      );
+
+      return {
+        studioId: payData.studioId,
+        studioName: payData.studioName,
+        planName: payData.planName,
+        amount: payData.amount,
+        transactionId: payData.transactionId,
+        receiptNumber,
+        subscriptionStartDate: startIso,
+        subscriptionExpiryDate: expiryIso
+      };
+    });
+
+    await dbAdmin.logAction(
+      'SUBSCRIPTION_PAYMENT_APPROVED',
+      `Approved payment ${result.receiptNumber} (UTR: ${result.transactionId}, ₹${result.amount}) for studio ${result.studioName} (${result.studioId}) — activated ${result.planName}`
+    );
+
+    return {
+      receiptNumber: result.receiptNumber,
+      subscriptionStartDate: result.subscriptionStartDate,
+      subscriptionExpiryDate: result.subscriptionExpiryDate
+    };
+  },
+
+  rejectPaymentRequest: async (
+    paymentId: string,
+    adminEmail: string,
+    rejectionReason: string
+  ): Promise<void> => {
+    const cleanReason = (rejectionReason || '').trim();
+    if (cleanReason.length < 3) {
+      throw new Error('Please provide a clear rejection reason so the studio can resubmit.');
+    }
+
+    const payRef = doc(db, 'subscription_payments', paymentId);
+    const meta = await runTransaction(db, async (tx) => {
+      const paySnap = await tx.get(payRef);
+      if (!paySnap.exists()) {
+        throw new Error('Payment request record not found.');
+      }
+      const payData = paySnap.data() as SubscriptionPaymentRecord;
+      if (payData.status !== 'pending') {
+        throw new Error(
+          `This payment has already been ${payData.status} and cannot be rejected.`
+        );
+      }
+      const now = new Date().toISOString();
+      tx.update(
+        payRef,
+        cleanUndefined({
+          status: 'rejected',
+          rejectionReason: cleanReason,
+          verifiedBy: adminEmail || 'admin@lensmaster.com',
+          verifiedAt: now,
+          updatedAt: now
+        })
+      );
+      return {
+        studioId: payData.studioId,
+        studioName: payData.studioName,
+        transactionId: payData.transactionId,
+        amount: payData.amount
+      };
+    });
+
+    await dbAdmin.logAction(
+      'SUBSCRIPTION_PAYMENT_REJECTED',
+      `Rejected payment (UTR: ${meta.transactionId}, ₹${meta.amount}) for studio ${meta.studioName} (${meta.studioId}). Reason: ${cleanReason}`
+    );
+  }
+};
+
 
 
 

@@ -125,6 +125,57 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["profile", "settings"]
+    },
+    "PlatformPaymentSettings": {
+      "title": "Platform Payment Settings",
+      "description": "Super Admin UPI and Bank Transfer collection settings for studio subscriptions.",
+      "type": "object",
+      "properties": {
+        "upiId": { "type": "string" },
+        "accountHolderName": { "type": "string" },
+        "bankName": { "type": "string" },
+        "accountNumber": { "type": "string" },
+        "ifscCode": { "type": "string" },
+        "branchName": { "type": "string" },
+        "qrCodeUrl": { "type": "string" },
+        "paymentInstructions": { "type": "string" },
+        "upiEnabled": { "type": "boolean" },
+        "bankTransferEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["upiEnabled", "bankTransferEnabled"]
+    },
+    "SubscriptionPayment": {
+      "title": "Subscription Payment",
+      "description": "Subscription purchase payment verification requests submitted by studios.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studioId": { "type": "string" },
+        "studioName": { "type": "string" },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "billingDuration": { "type": "string" },
+        "billingDurationLabel": { "type": "string" },
+        "validityDays": { "type": "number" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["upi", "bank_transfer"] },
+        "transactionId": { "type": "string" },
+        "paymentProofUrl": { "type": "string" },
+        "paymentDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string" },
+        "verifiedBy": { "type": "string" },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "receiptNumber": { "type": "string" },
+        "subscriptionStartDate": { "type": "string", "format": "date-time" },
+        "subscriptionExpiryDate": { "type": "string", "format": "date-time" },
+        "submittedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studioId", "studioName", "planId", "planName", "amount", "paymentMethod", "transactionId", "paymentProofUrl", "status", "submittedByUid"]
     }
   },
   "firestore": {
@@ -159,6 +210,14 @@
     "/studios/{studioId}/settings/{settingsId}": {
       "schema": "StudioSettings",
       "description": "Tenant-specific settings containing heavy assets (images, signature, terms)"
+    },
+    "/platform_settings/{settingId}": {
+      "schema": "PlatformPaymentSettings",
+      "description": "Super Admin payment gateway / UPI & bank account configuration"
+    },
+    "/subscription_payments/{paymentId}": {
+      "schema": "SubscriptionPayment",
+      "description": "Subscription purchase requests & payment proof verification queue"
     }
   }
 }

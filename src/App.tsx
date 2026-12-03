@@ -296,6 +296,11 @@ export default function App() {
                   plan: sData.plan || 'Free Trial',
                   isPremium: Boolean(sData.isPremium),
                   status: sData.status || 'active',
+                  subscriptionStatus: sData.subscriptionStatus || 'active',
+                  subscriptionStartDate: sData.subscriptionStartDate || sData.createdAt || '',
+                  subscriptionExpiryDate: sData.subscriptionExpiryDate || '',
+                  lastPaymentId: sData.lastPaymentId || '',
+                  lastReceiptNumber: sData.lastReceiptNumber || '',
                   createdAt: sData.createdAt || '',
                 });
 
@@ -307,6 +312,11 @@ export default function App() {
                       plan: sData.plan || prev.plan || 'Free Trial',
                       isPremium: sData.isPremium ?? prev.isPremium ?? false,
                       status: sData.status || prev.status || 'active',
+                      subscriptionStatus: sData.subscriptionStatus || prev.subscriptionStatus || 'active',
+                      subscriptionStartDate: sData.subscriptionStartDate || prev.subscriptionStartDate || sData.createdAt || '',
+                      subscriptionExpiryDate: sData.subscriptionExpiryDate || prev.subscriptionExpiryDate || '',
+                      lastPaymentId: sData.lastPaymentId || prev.lastPaymentId || '',
+                      lastReceiptNumber: sData.lastReceiptNumber || prev.lastReceiptNumber || '',
                     };
                   }
                   // If main document has a businessName but no direct profile subdocument, construct a fallback profile
@@ -323,6 +333,11 @@ export default function App() {
                     plan: sData.plan || 'Free Trial',
                     isPremium: Boolean(sData.isPremium),
                     status: sData.status || 'active',
+                    subscriptionStatus: sData.subscriptionStatus || 'active',
+                    subscriptionStartDate: sData.subscriptionStartDate || sData.createdAt || '',
+                    subscriptionExpiryDate: sData.subscriptionExpiryDate || '',
+                    lastPaymentId: sData.lastPaymentId || '',
+                    lastReceiptNumber: sData.lastReceiptNumber || '',
                     _source: 'main'
                   };
                 });
@@ -434,7 +449,18 @@ export default function App() {
 
                 setStudioProfile((prev: any) => ({
                   ...(studioDocMeta || {}),
-                  ...(prev?.plan ? { plan: prev.plan, isPremium: prev.isPremium, status: prev.status } : {}),
+                  ...(prev?.plan
+                    ? {
+                        plan: prev.plan,
+                        isPremium: prev.isPremium,
+                        status: prev.status,
+                        subscriptionStatus: prev.subscriptionStatus,
+                        subscriptionStartDate: prev.subscriptionStartDate,
+                        subscriptionExpiryDate: prev.subscriptionExpiryDate,
+                        lastPaymentId: prev.lastPaymentId,
+                        lastReceiptNumber: prev.lastReceiptNumber
+                      }
+                    : {}),
                   ...profileObj,
                   _source: 'sub'
                 }));

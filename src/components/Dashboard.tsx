@@ -99,6 +99,31 @@ export default function Dashboard({
     currentPlan.toLowerCase().includes('premium') ||
     currentPlan.toLowerCase().includes('enterprise');
 
+  const subscriptionValidityLabel = useMemo(() => {
+    const expiryIso = studioProfile?.subscriptionExpiryDate;
+    if (expiryIso) {
+      const exp = new Date(expiryIso);
+      if (!Number.isNaN(exp.getTime())) {
+        const diffDays = Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+        if (diffDays <= 0) {
+          return `Expired on ${exp.toLocaleDateString()}`;
+        }
+        return `Valid till ${exp.toLocaleDateString()} (${diffDays}d left)`;
+      }
+    }
+    if (currentPlan.toLowerCase().includes('trial') && studioProfile?.createdAt) {
+      const created = new Date(studioProfile.createdAt);
+      if (!Number.isNaN(created.getTime())) {
+        const trialEnd = new Date(created.getTime() + 15 * 24 * 60 * 60 * 1000);
+        const diffDays = Math.max(0, Math.ceil((trialEnd.getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+        return diffDays > 0
+          ? `15-day trial · ${diffDays}d left`
+          : `Trial ended ${trialEnd.toLocaleDateString()}`;
+      }
+    }
+    return '';
+  }, [studioProfile?.subscriptionExpiryDate, studioProfile?.createdAt, currentPlan]);
+
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
   // Subscription usage limits based on plan tier
@@ -666,9 +691,13 @@ export default function Dashboard({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-900 truncate">{currentPlan}</span>
-                    <span className="text-[11px] font-medium text-emerald-700">Active</span>
+                    <span className="text-[11px] font-medium text-emerald-700">
+                      {studioProfile?.subscriptionStatus === 'expired' ? 'Expired' : 'Active'}
+                    </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 truncate">{planLimits.label}</p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {subscriptionValidityLabel ? `${planLimits.label} · ${subscriptionValidityLabel}` : planLimits.label}
+                  </p>
                 </div>
               </div>
 
@@ -677,7 +706,7 @@ export default function Dashboard({
                 onClick={onOpenSubscription}
                 className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition whitespace-nowrap shrink-0 shadow-xs"
               >
-                {isPremiumPlan ? 'Manage Subscription' : 'Upgrade Plan'}
+                {isPremiumPlan ? 'Manage Subscription' : 'Purchase Subscription'}
               </button>
             </div>
 

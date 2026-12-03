@@ -1,6 +1,7 @@
 import { initializeApp, getApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import configJson from '../firebase-applet-config.json';
 
 // Simple function to see if a value is a dummy placeholder, empty, or a short mock digit
@@ -82,6 +83,7 @@ console.log("Firebase config loaded:", {
 let app: any = null;
 let db: any = null;
 let auth: any = null;
+let storage: any = null;
 let googleProvider: any = null;
 
 if (isConfigValid) {
@@ -98,6 +100,7 @@ if (isConfigValid) {
       : getFirestore(app);
 
     auth = getAuth(app);
+    storage = getStorage(app);
     googleProvider = new GoogleAuthProvider();
   } catch (error) {
     console.error("Firebase services initialization error:", error);
@@ -106,7 +109,109 @@ if (isConfigValid) {
   console.warn("Firebase config is missing or invalid. Authentication and Database features will not be available.");
 }
 
-export { app, db, auth, googleProvider, firebaseConfig };
+export { app, db, auth, storage, googleProvider, firebaseConfig };
+
+const compressImageFile = (file: File, maxDimension = 1000, quality = 0.78): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrl);
+      };
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.src = reader.result as string;
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
+};
+
+const readFileAsDataUrl = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+};
+
+export const uploadPaymentProof = async (
+  studioId: string,
+  file: File
+): Promise<{ url: string; fileName: string; fileType: string }> => {
+  if (!studioId) throw new Error('Missing studio identifier for payment proof upload.');
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Only PNG, JPG, WEBP images or PDF receipts are allowed.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Payment proof file must be 5 MB or smaller.');
+  }
+
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const storagePath = `payment_proofs/${studioId}/${Date.now()}_${safeName}`;
+
+  if (storage) {
+    try {
+      const storageRef = ref(storage, storagePath);
+      await uploadBytes(storageRef, file, { contentType: file.type });
+      const downloadUrl = await getDownloadURL(storageRef);
+      return { url: downloadUrl, fileName: file.name, fileType: file.type };
+    } catch (storageErr) {
+      console.warn('Storage upload unavailable, falling back to compressed inline asset:', storageErr);
+    }
+  }
+
+  if (file.type.startsWith('image/')) {
+    const compressed = await compressImageFile(file, 960, 0.72);
+    return { url: compressed, fileName: file.name, fileType: 'image/jpeg' };
+  }
+
+  if (file.size > 450 * 1024) {
+    throw new Error('PDF exceeds 450 KB fallback limit when Storage bucket is offline. Please upload a screenshot image instead.');
+  }
+  const dataUrl = await readFileAsDataUrl(file);
+  return { url: dataUrl, fileName: file.name, fileType: file.type };
+};
+
+export const uploadPlatformQrImage = async (file: File): Promise<string> => {
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Only PNG, JPG, or WEBP QR code images are supported.');
+  }
+  if (file.size > 3 * 1024 * 1024) {
+    throw new Error('QR code image must be 3 MB or smaller.');
+  }
+
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const storagePath = `platform_payment_assets/upi_qr_${Date.now()}_${safeName}`;
+
+  if (storage) {
+    try {
+      const storageRef = ref(storage, storagePath);
+      await uploadBytes(storageRef, file, { contentType: file.type });
+      return await getDownloadURL(storageRef);
+    } catch (storageErr) {
+      console.warn('Storage upload unavailable for QR image, falling back to compressed asset:', storageErr);
+    }
+  }
+
+  return await compressImageFile(file, 720, 0.85);
+};
 
 // Google login popup helper
 export const signInWithGoogle = async () => {

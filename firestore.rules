@@ -50,8 +50,25 @@ service cloud.firestore {
 
     // 2. Studios Collection and Subcollections
     match /studios/{studioId} {
-      allow create: if isSignedIn();
-      allow read, write: if (studioId == request.auth.uid) || isTenantUser(studioId) || isAdmin();
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        !(request.resource.data.keys().hasAny(['subscriptionStatus', 'subscriptionExpiryDate', 'lastPaymentId', 'lastReceiptNumber']))
+      );
+      allow read: if (studioId == request.auth.uid) || isTenantUser(studioId) || isAdmin();
+      // Only Admin/SuperAdmin can modify subscription activation fields on a studio document
+      allow update: if isAdmin() || (
+        ((studioId == request.auth.uid) || isTenantUser(studioId)) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'plan',
+          'isPremium',
+          'subscriptionStatus',
+          'subscriptionStartDate',
+          'subscriptionExpiryDate',
+          'lastPaymentId',
+          'lastReceiptNumber',
+          'status'
+        ])
+      );
       allow delete: if isSuperAdmin();
 
       match /{allSubcollections=**} {
@@ -69,6 +86,59 @@ service cloud.firestore {
     match /system_settings/{settingId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // 5. Platform Payment Settings (Super Admin UPI & Bank Transfer Config)
+    match /platform_settings/{settingId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    // 6. Subscription Payment Requests & Verification Queue
+    function isValidPaymentCreate(data) {
+      return data.keys().hasAll([
+        'studioId',
+        'studioName',
+        'planId',
+        'planName',
+        'amount',
+        'validityDays',
+        'paymentMethod',
+        'transactionId',
+        'paymentProofUrl',
+        'status',
+        'submittedByUid'
+      ])
+      && data.studioId is string && data.studioId.size() > 0 && data.studioId.size() <= 128
+      && data.studioName is string && data.studioName.size() > 0 && data.studioName.size() <= 200
+      && data.planId is string && data.planId.size() > 0
+      && data.planName is string && data.planName.size() > 0
+      && data.amount is number && data.amount > 0 && data.amount <= 1000000
+      && data.validityDays is number && data.validityDays > 0 && data.validityDays <= 1825
+      && data.paymentMethod in ['upi', 'bank_transfer']
+      && data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 100
+      && data.paymentProofUrl is string && data.paymentProofUrl.size() > 10 && data.paymentProofUrl.size() <= 900000
+      && data.status == 'pending'
+      && data.submittedByUid == request.auth.uid;
+    }
+
+    match /subscription_payments/{paymentId} {
+      allow read: if isSignedIn() && (
+        isSuperAdmin() ||
+        resource.data.studioId == request.auth.uid ||
+        isTenantUser(resource.data.studioId)
+      );
+      allow create: if isSignedIn()
+        && isValidPaymentCreate(request.resource.data)
+        && (request.resource.data.studioId == request.auth.uid || isTenantUser(request.resource.data.studioId));
+      // Only Super Admin can approve or reject, and terminal states cannot be re-verified
+      allow update: if isSuperAdmin()
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.studioId == resource.data.studioId
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.transactionId == resource.data.transactionId;
+      allow delete: if isSuperAdmin();
     }
   }
 }
