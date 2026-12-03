@@ -190,13 +190,40 @@ export const MODULE_STATUS_OPTIONS: Record<StatusModuleType, StatusOption[]> = {
       description: 'Client viewed estimate',
     },
     {
-      value: 'approved',
-      label: 'Approved',
+      value: 'countered',
+      label: 'Countered',
+      badgeBg: 'bg-amber-50',
+      badgeText: 'text-amber-700',
+      badgeBorder: 'border-amber-200',
+      dotColor: 'bg-amber-500',
+      description: 'Client submitted a counter offer',
+    },
+    {
+      value: 'revised',
+      label: 'Revised',
+      badgeBg: 'bg-violet-50',
+      badgeText: 'text-violet-700',
+      badgeBorder: 'border-violet-200',
+      dotColor: 'bg-violet-500',
+      description: 'Quote updated after client feedback',
+    },
+    {
+      value: 'accepted',
+      label: 'Accepted',
       badgeBg: 'bg-emerald-50',
       badgeText: 'text-emerald-700',
       badgeBorder: 'border-emerald-200',
       dotColor: 'bg-emerald-500',
-      description: 'Approved by client - Ready to Convert',
+      description: 'Accepted by client - Ready to Book',
+    },
+    {
+      value: 'booked',
+      label: 'Booked',
+      badgeBg: 'bg-purple-50',
+      badgeText: 'text-purple-700',
+      badgeBorder: 'border-purple-200',
+      dotColor: 'bg-purple-500',
+      description: 'Converted into confirmed booking & invoice',
     },
     {
       value: 'rejected',
@@ -215,15 +242,6 @@ export const MODULE_STATUS_OPTIONS: Record<StatusModuleType, StatusOption[]> = {
       badgeBorder: 'border-orange-200',
       dotColor: 'bg-orange-500',
       description: 'Validity expired',
-    },
-    {
-      value: 'converted_to_booking',
-      label: 'Converted to Booking',
-      badgeBg: 'bg-purple-50',
-      badgeText: 'text-purple-700',
-      badgeBorder: 'border-purple-200',
-      dotColor: 'bg-purple-500',
-      description: 'Converted into confirmed order & invoice',
     },
   ],
 
@@ -407,8 +425,12 @@ export function getStatusOption(module: StatusModuleType, rawValue: string): Sta
   
   // Normalization for legacy or converted statuses
   let normalizedValue = rawValue || '';
-  if (module === 'quotation' && normalizedValue === 'converted') {
-    normalizedValue = 'converted_to_booking';
+  if (module === 'quotation') {
+    if (normalizedValue === 'converted' || normalizedValue === 'converted_to_booking') {
+      normalizedValue = 'booked';
+    } else if (normalizedValue === 'approved') {
+      normalizedValue = 'accepted';
+    }
   }
   if (module === 'order') {
     if (normalizedValue === 'completed') normalizedValue = 'delivered';

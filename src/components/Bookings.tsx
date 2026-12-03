@@ -46,6 +46,7 @@ interface BookingsProps {
   teams?: Team[];
   preselectedCustomer: Customer | null;
   clearPreselectedCustomer: () => void;
+  openCreateTrigger?: number;
   onGenerateInvoice: (booking: Booking) => void;
 }
 
@@ -69,13 +70,14 @@ export default function Bookings({
   teams = [],
   preselectedCustomer,
   clearPreselectedCustomer,
+  openCreateTrigger,
   onGenerateInvoice,
 }: BookingsProps) {
   const { showSuccess, showError } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterJobType, setFilterJobType] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [isModalOpen, setIsModalOpen] = useState(preselectedCustomer !== null);
+  const [isModalOpen, setIsModalOpen] = useState(preselectedCustomer !== null || Boolean(openCreateTrigger && openCreateTrigger > 0));
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
 
   // Tracking Modal Target
@@ -205,6 +207,12 @@ export default function Bookings({
     employees,
     teams
   ]);
+
+  React.useEffect(() => {
+    if (openCreateTrigger && openCreateTrigger > 0) {
+      handleOpenCreate();
+    }
+  }, [openCreateTrigger]);
 
   // Handle open modal for create
   const handleOpenCreate = () => {

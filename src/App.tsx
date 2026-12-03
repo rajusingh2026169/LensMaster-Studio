@@ -76,6 +76,8 @@ import EmployeeManagement from './components/EmployeeManagement';
 import CalendarView from './components/CalendarView';
 import ServicesAndPackages from './components/ServicesAndPackages';
 import SidebarMenu from './components/SidebarMenu';
+import TopHeader from './components/TopHeader';
+import SubscriptionModal from './components/SubscriptionModal';
 import ReportsSuite from './components/ReportsSuite';
 import OrdersSuite from './components/OrdersSuite';
 
@@ -92,6 +94,7 @@ export default function App() {
   const studioIdRef = useRef<string | null>(null);
   const isStudioLoadedRef = useRef<boolean>(false);
   const [studioProfile, setStudioProfile] = useState<any>(null);
+  const [studioDocMeta, setStudioDocMeta] = useState<any>(null);
   const [studioSettings, setStudioSettings] = useState<any>(null);
   const [adminRole, setAdminRole] = useState<'admin' | 'super_admin' | null>(null);
 
@@ -110,6 +113,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [activeSubSection, setActiveSubSection] = useState<string>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = useState(false);
+
+  // Quick-action create triggers from Dashboard shortcuts
+  const [quickCustomerTrigger, setQuickCustomerTrigger] = useState(0);
+  const [quickBookingTrigger, setQuickBookingTrigger] = useState(0);
+  const [quickQuotationTrigger, setQuickQuotationTrigger] = useState(0);
+  const [quickExpenseTrigger, setQuickExpenseTrigger] = useState(0);
 
   // Firestore DB States
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -281,9 +291,24 @@ export default function App() {
                   return;
                 }
 
+                // Save plan & root studio metadata
+                setStudioDocMeta({
+                  plan: sData.plan || 'Free Trial',
+                  isPremium: Boolean(sData.isPremium),
+                  status: sData.status || 'active',
+                  createdAt: sData.createdAt || '',
+                });
+
                 // Treat profile and settings as nested or fetch from settings subcollection
                 setStudioProfile((prev: any) => {
-                  if (prev && prev._source === 'sub') return prev;
+                  if (prev && prev._source === 'sub') {
+                    return {
+                      ...prev,
+                      plan: sData.plan || prev.plan || 'Free Trial',
+                      isPremium: sData.isPremium ?? prev.isPremium ?? false,
+                      status: sData.status || prev.status || 'active',
+                    };
+                  }
                   // If main document has a businessName but no direct profile subdocument, construct a fallback profile
                   const currentName = sData.businessName || sData.studioName || 'Studio';
                   return {
@@ -295,6 +320,9 @@ export default function App() {
                     address: sData.address || '',
                     gstNumber: sData.gstNumber || '',
                     studioLogo: sData.studioLogo || '',
+                    plan: sData.plan || 'Free Trial',
+                    isPremium: Boolean(sData.isPremium),
+                    status: sData.status || 'active',
                     _source: 'main'
                   };
                 });
@@ -404,7 +432,12 @@ export default function App() {
                 if (!settingsObj.businessName) settingsObj.businessName = migrationBizName;
                 if (!settingsObj.studioName) settingsObj.studioName = migrationBizName;
 
-                setStudioProfile({ ...profileObj, _source: 'sub' });
+                setStudioProfile((prev: any) => ({
+                  ...(studioDocMeta || {}),
+                  ...(prev?.plan ? { plan: prev.plan, isPremium: prev.isPremium, status: prev.status } : {}),
+                  ...profileObj,
+                  _source: 'sub'
+                }));
                 setStudioSettings({ ...settingsObj, _source: 'sub' });
 
                 // Auto-persist migration back to firestore if it was missing in the db
@@ -1047,386 +1080,392 @@ export default function App() {
     setActiveSubSection(subSectionId || '');
   };
 
+  const effectiveStudioProfile = studioProfile
+    ? { ...(studioDocMeta || {}), ...studioProfile }
+    : studioDocMeta || null;
+
   return (
-    <div className="min-h-screen bg-[#eef0f8] flex flex-col antialiased text-slate-800">
-      {/* Top Global Header spanning full width */}
-      <header className="sticky top-0 z-40 bg-white border-b border-gray-200/90 px-4 sm:px-6 py-2.5 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-1.5 rounded-md text-slate-600 hover:bg-gray-100 transition"
-            aria-label="Toggle Navigation"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
+    <div className="min-h-screen bg-[#F8FAFC] flex antialiased text-slate-900">
+      {/* Light SaaS Left Sidebar Navigation */}
+      <SidebarMenu
+        activeSection={activeTab}
+        activeSubSection={activeSubSection}
+        onSelectSection={handleSelectSection}
+        studioProfile={effectiveStudioProfile}
+        categories={serviceCategories}
+        inquiriesCount={inquiries.length}
+        quotationsCount={quotations.length}
+        customersCount={customers.length}
+        ordersCount={orders.length}
+        bookingsCount={bookings.length}
+        invoicesCount={invoices.length}
+        userEmail={user.email || ''}
+        onSignOut={handleSignOut}
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
+      />
 
-          {/* Logo and Studio Branding */}
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-full overflow-hidden bg-slate-900 flex items-center justify-center shrink-0 border border-gray-200 shadow-xs">
-              <img
-                src={studioProfile?.studioLogo || defaultAppLogo}
-                alt="Logo"
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = defaultAppLogo;
-                }}
-              />
-            </div>
-            <div className="leading-tight">
-              <h1 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
-                {studioProfile?.businessName || studioProfile?.studioName || 'Dazz'}
-                <span className="text-xs font-normal text-slate-500 hidden sm:inline">Photography</span>
-              </h1>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Search and User Profile */}
-        <div className="flex items-center gap-3 sm:gap-4">
-          <div className="relative hidden sm:block w-48 lg:w-64">
-            <input
-              type="text"
-              placeholder="Search.."
-              className="w-full bg-[#f4f6fa] border border-gray-200 text-xs rounded px-3 py-1.5 pl-8 focus:outline-none focus:border-indigo-500 focus:bg-white transition"
-            />
-            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
-          </div>
-
-          {/* User Profile Avatar */}
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-full bg-[#3f51b5] text-white flex items-center justify-center text-xs font-bold shadow-xs">
-              {(studioProfile?.ownerName || user.email || 'U').charAt(0).toUpperCase()}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Container with Sidebar + Content */}
-      <div className="flex-1 flex flex-row overflow-hidden min-h-[calc(100vh-53px)]">
-        {/* Sidebar Navigation */}
-        <SidebarMenu
-          activeSection={activeTab}
-          activeSubSection={activeSubSection}
-          onSelectSection={handleSelectSection}
-          studioProfile={studioProfile}
-          categories={serviceCategories}
-          inquiriesCount={inquiries.length}
-          quotationsCount={quotations.length}
-          customersCount={customers.length}
-          ordersCount={orders.length}
-          invoicesCount={invoices.length}
+      {/* Right Main Column: Top Header + Workspace Viewport */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+        <TopHeader
+          activeTab={activeTab}
+          studioProfile={effectiveStudioProfile}
           userEmail={user.email}
+          userPhotoUrl={user.photoURL}
+          customers={customers}
+          bookings={bookings}
+          invoices={invoices}
+          quotations={quotations}
+          inquiries={inquiries}
+          inventory={inventory}
+          services={studioServices}
+          onNavigate={handleSelectSection}
+          onOpenSubscriptionModal={() => setIsSubscriptionModalOpen(true)}
+          onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)}
           onSignOut={handleSignOut}
-          mobileMenuOpen={mobileMenuOpen}
-          setMobileMenuOpen={setMobileMenuOpen}
         />
 
-        {/* Main Workspace Frame container */}
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full overflow-y-auto min-w-0 pb-20 md:pb-8">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${activeTab}-${activeSubSection}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.15 }}
-          >
-            {/* 1. DASHBOARD MODULE */}
-            {activeTab === 'dashboard' && (
-              activeSubSection === 'calendar' ? (
+        {/* Main Workspace Frame */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1440px] mx-auto w-full pb-24 md:pb-10">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${activeTab}-${activeSubSection}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.15 }}
+            >
+              {/* 1. DASHBOARD MODULE */}
+              {activeTab === 'dashboard' && (
+                activeSubSection === 'calendar' ? (
+                  <CalendarView
+                    bookings={bookings}
+                    teams={teams}
+                    employees={employees}
+                    calendarItems={calendarItems}
+                  />
+                ) : (
+                  <Dashboard
+                    customers={customers}
+                    bookings={bookings}
+                    invoices={invoices}
+                    expenses={expenses}
+                    inventory={inventory}
+                    inquiries={inquiries}
+                    quotations={quotations}
+                    teams={teams}
+                    employees={employees}
+                    services={studioServices}
+                    setActiveTab={handleSelectSection}
+                    studioName={effectiveStudioProfile?.businessName || effectiveStudioProfile?.studioName || 'Studio'}
+                    studioProfile={effectiveStudioProfile}
+                    onOpenSubscription={() => setIsSubscriptionModalOpen(true)}
+                    onQuickBooking={() => {
+                      setPreselectedCustomer(null);
+                      setActiveTab('bookings');
+                      setQuickBookingTrigger((c) => c + 1);
+                    }}
+                    onQuickCustomer={() => {
+                      setActiveTab('customers');
+                      setActiveSubSection('customer_list');
+                      setQuickCustomerTrigger((c) => c + 1);
+                    }}
+                    onQuickQuotation={() => {
+                      setPreselectedInquiryForQuotation(null);
+                      setActiveTab('quotations');
+                      setQuickQuotationTrigger((c) => c + 1);
+                    }}
+                    onQuickExpense={() => {
+                      setActiveTab('expenses');
+                      setActiveSubSection('expenses_tab');
+                      setQuickExpenseTrigger((c) => c + 1);
+                    }}
+                  />
+                )
+              )}
+
+              {/* 2. CALENDAR MODULE */}
+              {activeTab === 'calendar' && (
                 <CalendarView
                   bookings={bookings}
                   teams={teams}
                   employees={employees}
                   calendarItems={calendarItems}
                 />
-              ) : (
-                <Dashboard
+              )}
+
+              {/* 3. CLIENTS / CUSTOMERS MODULE */}
+              {activeTab === 'customers' && (
+                <Customers
                   customers={customers}
                   bookings={bookings}
+                  orders={orders}
                   invoices={invoices}
-                  expenses={expenses}
-                  inventory={inventory}
-                  inquiries={inquiries}
-                  quotations={quotations}
-                  teams={teams}
                   employees={employees}
-                  setActiveTab={setActiveTab}
-                  studioName={studioProfile?.businessName || studioProfile?.studioName || 'Studio'}
-                  onQuickBooking={() => {
-                    setPreselectedCustomer(null);
-                    setActiveTab('bookings');
-                  }}
-                  onQuickCustomer={() => {
-                    setActiveTab('customers');
-                  }}
+                  teams={teams}
+                  studioProfile={effectiveStudioProfile}
+                  activeSubSection={activeSubSection}
+                  openCreateTrigger={quickCustomerTrigger}
+                  onBookForCustomer={handleBookForCustomer}
                 />
-              )
-            )}
+              )}
 
-            {/* 2. SERVICE GROUP MODULE */}
-            {activeTab === 'service_groups' && (
-              <ServicesAndPackages
-                services={studioServices}
-                categories={serviceCategories}
-                packages={studioPackages}
-                studioProfile={studioProfile}
-                initialSubTab="categories"
-                activeSubSection={activeSubSection}
-              />
-            )}
+              {/* 4. SERVICE GROUP MODULE */}
+              {activeTab === 'service_groups' && (
+                <ServicesAndPackages
+                  services={studioServices}
+                  categories={serviceCategories}
+                  packages={studioPackages}
+                  studioProfile={effectiveStudioProfile}
+                  initialSubTab="categories"
+                  activeSubSection={activeSubSection}
+                />
+              )}
 
-            {/* 3. SERVICES MODULE */}
-            {activeTab === 'services' && (
-              <ServicesAndPackages
-                services={studioServices}
-                categories={serviceCategories}
-                packages={studioPackages}
-                studioProfile={studioProfile}
-                initialSubTab={activeSubSection === 'package_pricing' ? 'packages' : 'services'}
-                activeSubSection={activeSubSection}
-              />
-            )}
+              {/* 5. SERVICES MODULE */}
+              {(activeTab === 'services' || activeTab === 'store') && (
+                <ServicesAndPackages
+                  services={studioServices}
+                  categories={serviceCategories}
+                  packages={studioPackages}
+                  studioProfile={effectiveStudioProfile}
+                  initialSubTab={activeTab === 'store' || activeSubSection === 'package_pricing' ? 'packages' : 'services'}
+                  activeSubSection={activeSubSection}
+                />
+              )}
 
-            {/* 4. ENQUIRY MODULE */}
-            {activeTab === 'enquiry' && (
-              activeSubSection === 'quotation' ? (
+              {/* 6. ENQUIRY MODULE */}
+              {(activeTab === 'enquiry' || activeTab === 'inquiries') && (
+                activeSubSection === 'quotation' ? (
+                  <Quotations
+                    quotations={quotations}
+                    customers={customers}
+                    inquiries={inquiries}
+                    bookings={bookings}
+                    studioServices={studioServices}
+                    studioPackages={studioPackages}
+                    studioProfile={effectiveStudioProfile}
+                    preselectedInquiry={preselectedInquiryForQuotation}
+                    openCreateTrigger={quickQuotationTrigger}
+                    onBookingConverted={() => setActiveTab('bookings')}
+                    onNavigateToBookings={() => setActiveTab('bookings')}
+                  />
+                ) : (
+                  <Inquiries
+                    inquiries={inquiries}
+                    onCreateQuotationFromInquiry={(inq) => {
+                      setPreselectedInquiryForQuotation(inq);
+                      setActiveTab('quotations');
+                    }}
+                  />
+                )
+              )}
+
+              {/* 7. QUOTATIONS MODULE */}
+              {(activeTab === 'quotations' || activeTab === 'quotation') && (
                 <Quotations
                   quotations={quotations}
                   customers={customers}
                   inquiries={inquiries}
+                  bookings={bookings}
                   studioServices={studioServices}
                   studioPackages={studioPackages}
-                  studioProfile={studioProfile}
+                  studioProfile={effectiveStudioProfile}
                   preselectedInquiry={preselectedInquiryForQuotation}
+                  openCreateTrigger={quickQuotationTrigger}
                   onBookingConverted={() => setActiveTab('bookings')}
+                  onNavigateToBookings={() => setActiveTab('bookings')}
                 />
-              ) : (
-                <Inquiries
-                  inquiries={inquiries}
-                  onCreateQuotationFromInquiry={(inq) => {
-                    setPreselectedInquiryForQuotation(inq);
-                    setActiveTab('quotations');
+              )}
+
+              {/* 8. BOOKINGS MODULE */}
+              {activeTab === 'bookings' && (
+                <Bookings
+                  bookings={bookings}
+                  customers={customers}
+                  employees={employees}
+                  teams={teams}
+                  preselectedCustomer={preselectedCustomer}
+                  clearPreselectedCustomer={() => setPreselectedCustomer(null)}
+                  openCreateTrigger={quickBookingTrigger}
+                  onGenerateInvoice={handleGenerateInvoice}
+                />
+              )}
+
+              {/* 9. ORDERS SUITE */}
+              {activeTab === 'orders' && (
+                <OrdersSuite
+                  bookings={bookings}
+                  orders={orders}
+                  customers={customers}
+                  teams={teams}
+                  employees={employees}
+                  invoices={invoices}
+                  preselectedBooking={preselectedBooking}
+                  clearPreselectedBooking={() => setPreselectedBooking(null)}
+                  studioProfile={effectiveStudioProfile}
+                  studioSettings={studioSettings}
+                  activeSubSection={activeSubSection}
+                  onNewBooking={() => {
+                    setPreselectedCustomer(null);
+                    setActiveTab('bookings');
+                    setQuickBookingTrigger((c) => c + 1);
+                  }}
+                  onOpenWorkOrder={() => {
+                    setActiveTab('work_orders');
                   }}
                 />
-              )
-            )}
+              )}
 
-            {/* 5. ORDERS MODULE (with integrated Invoices & Production) */}
-            {(activeTab === 'orders' || activeTab === 'invoice' || activeTab === 'invoices') && (
-              <OrdersSuite
-                bookings={bookings}
-                orders={orders}
-                customers={customers}
-                teams={teams}
-                employees={employees}
-                invoices={invoices}
-                preselectedBooking={preselectedBooking}
-                clearPreselectedBooking={() => setPreselectedBooking(null)}
-                studioProfile={studioProfile}
-                studioSettings={studioSettings}
-                activeSubSection={activeTab === 'invoice' || activeTab === 'invoices' ? 'invoices' : activeSubSection}
-                onNewBooking={() => {
-                  setPreselectedCustomer(null);
-                  setActiveTab('bookings');
-                }}
-                onOpenWorkOrder={(wo) => {
-                  setActiveTab('work_orders');
-                }}
-              />
-            )}
+              {/* 10. INVOICES MODULE */}
+              {(activeTab === 'invoice' || activeTab === 'invoices') && (
+                <Invoices
+                  invoices={invoices}
+                  bookings={bookings}
+                  customers={customers}
+                  preselectedBooking={preselectedBooking}
+                  clearPreselectedBooking={() => setPreselectedBooking(null)}
+                  studioProfile={effectiveStudioProfile}
+                  studioSettings={studioSettings}
+                />
+              )}
 
-            {/* 7. REPORTS MODULE */}
-            {activeTab === 'reports' && (
-              <ReportsSuite
-                invoices={invoices}
-                expenses={expenses}
-                bookings={bookings}
-                customers={customers}
-                employees={employees}
-                inventory={inventory}
-                activeSubSection={activeSubSection}
-              />
-            )}
+              {/* 11. POST PRODUCTION (WORK ORDERS) MODULE */}
+              {activeTab === 'work_orders' && (
+                <WorkOrders orders={orders} />
+              )}
 
-            {/* 8. SETTINGS MODULE */}
-            {activeTab === 'settings' && (
-              <BusinessSettings
-                studioId={studioId || ''}
-                studioProfile={studioProfile}
-                studioSettings={studioSettings}
-              />
-            )}
+              {/* 12. EMPLOYEES MODULE */}
+              {(activeTab === 'employees' || activeTab === 'employee_management') && (
+                <EmployeeManagement
+                  employees={employees}
+                  bookings={bookings}
+                  workOrders={orders}
+                  userRole={adminRole || 'owner'}
+                />
+              )}
 
-            {/* EMPLOYEES MODULE */}
-            {(activeTab === 'employees' || activeTab === 'employee_management') && (
-              <EmployeeManagement
-                employees={employees}
-                bookings={bookings}
-                workOrders={orders}
-                userRole={adminRole || 'owner'}
-              />
-            )}
+              {/* 13. TEAMS MODULE */}
+              {activeTab === 'teams' && (
+                <TeamsAndEmployees
+                  employees={employees}
+                  teams={teams}
+                />
+              )}
 
-            {/* COMBINED INVENTORY & EXPENSE MODULE */}
-            {(activeTab === 'inventory_expenses' || activeTab === 'inventory' || activeTab === 'expenses' || activeTab === 'expense') && (
-              <InventoryAndExpenses
-                inventory={inventory}
-                expenses={expenses}
-                studioProfile={studioProfile}
-                initialSubTab={activeTab === 'expenses' || activeTab === 'expense' ? 'expenses' : 'inventory'}
-                activeSubSection={activeSubSection}
-              />
-            )}
+              {/* 14 & 15. INVENTORY & EXPENSE MODULE */}
+              {(activeTab === 'inventory_expenses' || activeTab === 'inventory' || activeTab === 'expenses' || activeTab === 'expense') && (
+                <InventoryAndExpenses
+                  inventory={inventory}
+                  expenses={expenses}
+                  studioProfile={effectiveStudioProfile}
+                  initialSubTab={activeTab === 'expenses' || activeTab === 'expense' ? 'expenses' : 'inventory'}
+                  activeSubSection={activeSubSection}
+                  openExpenseCreateTrigger={quickExpenseTrigger}
+                />
+              )}
 
-            {/* PRODUCT STORE MODULE */}
-            {activeTab === 'store' && (
-              <ServicesAndPackages
-                services={studioServices}
-                categories={serviceCategories}
-                packages={studioPackages}
-                studioProfile={studioProfile}
-                initialSubTab="packages"
-                activeSubSection={activeSubSection}
-              />
-            )}
+              {/* 16. REPORTS MODULE */}
+              {activeTab === 'reports' && (
+                <ReportsSuite
+                  invoices={invoices}
+                  expenses={expenses}
+                  bookings={bookings}
+                  customers={customers}
+                  employees={employees}
+                  inventory={inventory}
+                  activeSubSection={activeSubSection}
+                  studioName={effectiveStudioProfile?.businessName || effectiveStudioProfile?.studioName}
+                />
+              )}
 
-            {activeTab === 'inquiries' && (
-              <Inquiries
-                inquiries={inquiries}
-                onCreateQuotationFromInquiry={(inq) => {
-                  setPreselectedInquiryForQuotation(inq);
-                  setActiveTab('quotations');
-                }}
-              />
-            )}
+              {/* 17. SETTINGS MODULE */}
+              {activeTab === 'settings' && (
+                <BusinessSettings
+                  studioId={studioId || ''}
+                  studioProfile={effectiveStudioProfile}
+                  studioSettings={studioSettings}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
 
-            {(activeTab === 'quotations' || activeTab === 'quotation') && (
-              <Quotations
-                quotations={quotations}
-                customers={customers}
-                inquiries={inquiries}
-                studioServices={studioServices}
-                studioPackages={studioPackages}
-                studioProfile={studioProfile}
-                preselectedInquiry={preselectedInquiryForQuotation}
-                onBookingConverted={() => setActiveTab('bookings')}
-              />
-            )}
+      {/* Subscription Management Modal */}
+      <SubscriptionModal
+        isOpen={isSubscriptionModalOpen}
+        onClose={() => setIsSubscriptionModalOpen(false)}
+        studioId={studioId || ''}
+        studioProfile={effectiveStudioProfile}
+        usage={{
+          clients: customers.length,
+          bookings: bookings.length,
+          invoices: invoices.length,
+          employees: employees.length
+        }}
+      />
 
-            {activeTab === 'work_orders' && (
-              <WorkOrders
-                orders={orders}
-              />
-            )}
-
-            {(activeTab === 'customers' || activeTab === 'teams') && (
-              <Customers
-                customers={customers}
-                bookings={bookings}
-                orders={orders}
-                invoices={invoices}
-                employees={employees}
-                teams={teams}
-                studioProfile={studioProfile}
-                activeSubSection={activeTab === 'teams' ? 'teams' : activeSubSection}
-                onBookForCustomer={handleBookForCustomer}
-              />
-            )}
-
-            {activeTab === 'bookings' && (
-              <Bookings
-                bookings={bookings}
-                customers={customers}
-                employees={employees}
-                teams={teams}
-                preselectedCustomer={preselectedCustomer}
-                clearPreselectedCustomer={() => setPreselectedCustomer(null)}
-                onGenerateInvoice={handleGenerateInvoice}
-              />
-            )}
-
-            {activeTab === 'calendar' && (
-              <CalendarView
-                bookings={bookings}
-                teams={teams}
-                employees={employees}
-                calendarItems={calendarItems}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </main>
-    </div>
-
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#120d31]/95 backdrop-blur-xl border-t border-[#1e164d] px-2 py-1.5 flex items-center justify-around shadow-2xl safe-area-bottom">
+      {/* Light Mobile Bottom Navigation Bar */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg">
         <button
+          type="button"
           onClick={() => handleSelectSection('dashboard')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-bold transition-all ${
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
             activeTab === 'dashboard'
-              ? 'text-blue-400 bg-blue-500/15'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-blue-600 bg-blue-50'
+              : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          <LayoutDashboard className={`h-5 w-5 mb-0.5 ${activeTab === 'dashboard' ? 'text-blue-400 scale-105' : 'text-slate-400'}`} />
+          <LayoutDashboard className="h-5 w-5 mb-0.5" />
           <span>Home</span>
         </button>
 
         <button
-          onClick={() => handleSelectSection('services')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-bold transition-all ${
-            activeTab === 'services' || activeTab === 'service_groups'
-              ? 'text-blue-400 bg-blue-500/15'
-              : 'text-slate-400 hover:text-slate-200'
+          type="button"
+          onClick={() => handleSelectSection('calendar')}
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
+            activeTab === 'calendar'
+              ? 'text-blue-600 bg-blue-50'
+              : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          <Package className={`h-5 w-5 mb-0.5 ${activeTab === 'services' || activeTab === 'service_groups' ? 'text-blue-400 scale-105' : 'text-slate-400'}`} />
-          <span>Services</span>
+          <Calendar className="h-5 w-5 mb-0.5" />
+          <span>Calendar</span>
         </button>
 
         <button
-          onClick={() => handleSelectSection('enquiry')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-bold transition-all ${
-            activeTab === 'enquiry'
-              ? 'text-blue-400 bg-blue-500/15'
-              : 'text-slate-400 hover:text-slate-200'
+          type="button"
+          onClick={() => handleSelectSection('bookings')}
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
+            activeTab === 'bookings' || activeTab === 'orders'
+              ? 'text-blue-600 bg-blue-50'
+              : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          <HelpCircle className={`h-5 w-5 mb-0.5 ${activeTab === 'enquiry' ? 'text-blue-400 scale-105' : 'text-slate-400'}`} />
-          <span>Enquiry</span>
+          <Briefcase className="h-5 w-5 mb-0.5" />
+          <span>Bookings</span>
         </button>
 
         <button
-          onClick={() => handleSelectSection('orders')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-bold transition-all ${
-            activeTab === 'orders' || activeTab === 'bookings'
-              ? 'text-blue-400 bg-blue-500/15'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Briefcase className={`h-5 w-5 mb-0.5 ${activeTab === 'orders' || activeTab === 'bookings' ? 'text-blue-400 scale-105' : 'text-slate-400'}`} />
-          <span>Orders</span>
-        </button>
-
-        <button
-          onClick={() => handleSelectSection('invoice')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-bold transition-all ${
+          type="button"
+          onClick={() => handleSelectSection('invoices')}
+          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
             activeTab === 'invoice' || activeTab === 'invoices'
-              ? 'text-blue-400 bg-blue-500/15'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-blue-600 bg-blue-50'
+              : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          <FileText className={`h-5 w-5 mb-0.5 ${activeTab === 'invoice' || activeTab === 'invoices' ? 'text-blue-400 scale-105' : 'text-slate-400'}`} />
+          <FileText className="h-5 w-5 mb-0.5" />
           <span>Invoice</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-bold text-slate-400 hover:text-white transition-all`}
+          className="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold text-slate-500 hover:text-slate-900 transition-all"
         >
-          <Menu className="h-5 w-5 mb-0.5 text-slate-400" />
+          <Menu className="h-5 w-5 mb-0.5" />
           <span>Menu</span>
         </button>
       </nav>

@@ -39,6 +39,7 @@ interface CustomersProps {
   teams?: Team[];
   studioProfile?: any;
   activeSubSection?: string;
+  openCreateTrigger?: number;
   onBookForCustomer: (customer: Customer) => void;
 }
 
@@ -51,6 +52,7 @@ export default function Customers({
   teams = [],
   studioProfile,
   activeSubSection,
+  openCreateTrigger,
   onBookForCustomer 
 }: CustomersProps) {
   const { showSuccess, showError } = useToast();
@@ -68,6 +70,13 @@ export default function Customers({
       setCurrentTab('customers');
     }
   }, [activeSubSection]);
+
+  useEffect(() => {
+    if (openCreateTrigger && openCreateTrigger > 0) {
+      setCurrentTab('customers');
+      handleOpenCreate();
+    }
+  }, [openCreateTrigger]);
 
   // Search and Filter
   const [searchQuery, setSearchQuery] = useState('');

@@ -378,7 +378,54 @@ export interface QuotationItem {
   total: number;
 }
 
-export type QuotationStatus = 'draft' | 'sent' | 'viewed' | 'approved' | 'rejected' | 'expired' | 'converted_to_booking' | 'converted';
+export type QuotationStatus =
+  | 'draft'
+  | 'sent'
+  | 'viewed'
+  | 'countered'
+  | 'revised'
+  | 'accepted'
+  | 'approved'
+  | 'booked'
+  | 'converted_to_booking'
+  | 'converted'
+  | 'rejected'
+  | 'expired';
+
+export interface QuotationEventScheduleItem {
+  id: string;
+  eventName: string;
+  eventDate: string; // YYYY-MM-DD
+  startTime?: string;
+  endTime?: string;
+  venue?: string;
+  notes?: string;
+}
+
+export interface QuotationExpenseItem {
+  id: string;
+  title: string;
+  category?: string;
+  amount: number;
+  notes?: string;
+}
+
+export interface QuotationPaymentInstallment {
+  id: string;
+  title: string;
+  percentage?: number;
+  amount: number;
+  dueDate?: string; // YYYY-MM-DD
+  status?: 'pending' | 'paid';
+}
+
+export interface QuotationCounterOffer {
+  offeredAmount: number;
+  notes?: string;
+  requestedAt: string;
+  requestedBy?: string;
+  status?: 'pending' | 'accepted' | 'declined';
+}
 
 export interface QuotationFollowUp {
   id: string;
@@ -402,14 +449,24 @@ export interface Quotation {
   eventType: string;
   eventDate: string; // YYYY-MM-DD
   eventVenue?: string;
+  eventSchedule?: QuotationEventScheduleItem[];
+  eventExpenses?: QuotationExpenseItem[];
+  selectedPackageId?: string;
+  selectedPackageName?: string;
+  packagePrice?: number;
+  packageDeliverables?: string[];
   items: QuotationItem[];
   subTotal: number;
   totalDiscount: number;
   totalGst: number;
   grandTotal: number;
+  paymentPlan?: QuotationPaymentInstallment[];
   termsAndConditions?: string;
+  notes?: string;
   validUntilDate: string; // YYYY-MM-DD
   status: QuotationStatus;
+  counterOffer?: QuotationCounterOffer;
+  revisionCount?: number;
   followUps?: QuotationFollowUp[];
   convertedBookingId?: string;
   digitalSignatureUrl?: string;

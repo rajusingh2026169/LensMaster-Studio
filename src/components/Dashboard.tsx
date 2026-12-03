@@ -1,43 +1,51 @@
 import React, { useState, useMemo } from 'react';
-import { motion } from 'motion/react';
-import { 
-  TrendingUp, 
-  ShoppingBag, 
-  AlertTriangle, 
-  DollarSign, 
-  Calendar as CalendarIcon, 
-  Clock, 
-  Plus, 
-  ChevronRight, 
-  UserPlus, 
-  Camera, 
-  Printer,
-  Package,
-  Briefcase,
+import {
+  Users,
   HelpCircle,
   FileText,
-  BarChart3,
-  Users,
-  Warehouse,
-  Trash2,
-  Edit2,
-  Eye,
-  Download,
-  Share2
+  CalendarCheck,
+  Calendar as CalendarIcon,
+  IndianRupee,
+  Clock,
+  Wallet,
+  Search,
+  UserPlus,
+  ShoppingBag,
+  FilePlus2,
+  CalendarPlus,
+  ReceiptText,
+  Shield,
+  ChevronRight,
+  AlertTriangle,
+  Crown,
+  MapPin,
+  CheckCircle2,
+  Briefcase,
+  Package,
+  ArrowUpRight,
+  X
 } from 'lucide-react';
-import { 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  Tooltip, 
-  ResponsiveContainer, 
-  PieChart, 
-  Pie, 
-  Cell,
-  Legend
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid
 } from 'recharts';
-import { Customer, Booking, Invoice, Expense, InventoryItem, Team, Employee, Inquiry, Quotation } from '../types';
+import {
+  Customer,
+  Booking,
+  Invoice,
+  Expense,
+  InventoryItem,
+  Team,
+  Employee,
+  Inquiry,
+  Quotation,
+  StudioService
+} from '../types';
 
 interface DashboardProps {
   customers: Customer[];
@@ -49,767 +57,1160 @@ interface DashboardProps {
   quotations?: Quotation[];
   teams?: Team[];
   employees?: Employee[];
-  setActiveTab: (tab: string) => void;
+  services?: StudioService[];
+  setActiveTab: (tab: string, subSection?: string) => void;
   onQuickBooking: () => void;
   onQuickCustomer: () => void;
+  onQuickQuotation?: () => void;
+  onQuickExpense?: () => void;
+  onOpenSubscription?: () => void;
   studioName?: string;
+  studioProfile?: any;
 }
 
 export default function Dashboard({
-  customers,
-  bookings,
-  invoices,
-  expenses,
-  inventory,
+  customers = [],
+  bookings = [],
+  invoices = [],
+  expenses = [],
+  inventory = [],
   inquiries = [],
   quotations = [],
   teams = [],
   employees = [],
+  services = [],
   setActiveTab,
   onQuickBooking,
   onQuickCustomer,
+  onQuickQuotation,
+  onQuickExpense,
+  onOpenSubscription,
   studioName,
+  studioProfile
 }: DashboardProps) {
-  // 1. Calculations for KPIs
-  const totalRevenue = useMemo(() => {
-    return invoices
-      .filter(inv => inv.paymentStatus === 'paid' || inv.paymentStatus === 'partially_paid')
-      .reduce((sum, inv) => sum + inv.paidAmount, 0);
-  }, [invoices]);
+  const [globalSearch, setGlobalSearch] = useState('');
 
-  const activeOrders = useMemo(() => {
-    return bookings.filter(b => b.status !== 'completed' && b.status !== 'delivered' && b.status !== 'cancelled').length;
-  }, [bookings]);
+  const displayStudioName =
+    studioProfile?.businessName || studioProfile?.studioName || studioName || 'Studio';
+  const studioAddress = studioProfile?.address || '';
+  const currentPlan = studioProfile?.plan || 'Free Trial';
+  const isPremiumPlan =
+    Boolean(studioProfile?.isPremium) ||
+    currentPlan.toLowerCase().includes('premium') ||
+    currentPlan.toLowerCase().includes('enterprise');
 
-  const lowStockAlerts = useMemo(() => {
-    return inventory.filter(item => {
-      const stock = typeof item.currentStock === 'number' ? item.currentStock : (item.quantity || 0);
-      const minAlert = typeof item.minStockAlert === 'number' ? item.minStockAlert : (item.minThreshold ?? 5);
-      return stock <= minAlert;
-    }).length;
-  }, [inventory]);
+  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-  const totalExp = useMemo(() => {
-    return expenses.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
-  }, [expenses]);
+  // Subscription usage limits based on plan tier
+  const planLimits = useMemo(() => {
+    const lower = currentPlan.toLowerCase();
+    if (lower.includes('enterprise')) {
+      return { clients: 5000, bookings: 2500, label: 'Unlimited capacity' };
+    }
+    if (lower.includes('premium')) {
+      return { clients: 2000, bookings: 1000, label: 'High-volume studio tier' };
+    }
+    if (lower.includes('basic')) {
+      return { clients: 500, bookings: 150, label: '500 clients · 150 bookings/mo' };
+    }
+    return { clients: 50, bookings: 25, label: '50 clients · 25 bookings/mo' };
+  }, [currentPlan]);
 
-  const thisMonthExpenses = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth();
-    return expenses.reduce((sum, exp) => {
-      const d = new Date(exp.expenseDate || exp.date || exp.createdAt);
+  // Real KPI Calculations from Firebase Data
+  const kpis = useMemo(() => {
+    const totalClients = customers.length;
+    const totalEnquiries = inquiries.length;
+
+    const pendingQuotations = quotations.filter((q) =>
+      ['draft', 'sent', 'viewed'].includes(q.status)
+    ).length;
+
+    const confirmedBookings = bookings.filter((b) => b.status !== 'cancelled').length;
+
+    const todaysEventsCount = bookings.filter(
+      (b) => b.bookingDate === todayStr && b.status !== 'cancelled'
+    ).length;
+
+    // Avoid double-counting revenue or pending dues across bookings and linked invoices
+    const invoicedBookingIds = new Set(invoices.map((i) => i.bookingId).filter(Boolean));
+
+    const invoicePaid = invoices
+      .filter((inv) => inv.paymentStatus !== 'cancelled')
+      .reduce((sum, inv) => sum + (Number(inv.paidAmount) || 0), 0);
+
+    const uninvoicedBookingPaid = bookings
+      .filter((b) => b.status !== 'cancelled' && !invoicedBookingIds.has(b.id))
+      .reduce((sum, b) => sum + (Number(b.advancePaid) || 0), 0);
+
+    const totalRevenue = invoicePaid + uninvoicedBookingPaid;
+
+    const invoiceDue = invoices
+      .filter((inv) => inv.paymentStatus !== 'paid' && inv.paymentStatus !== 'cancelled')
+      .reduce(
+        (sum, inv) =>
+          sum + Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.paidAmount) || 0)),
+        0
+      );
+
+    const uninvoicedBookingDue = bookings
+      .filter((b) => b.status !== 'cancelled' && !invoicedBookingIds.has(b.id))
+      .reduce(
+        (sum, b) =>
+          sum + Math.max(0, (Number(b.totalAmount) || 0) - (Number(b.advancePaid) || 0)),
+        0
+      );
+
+    const pendingPayments = invoiceDue + uninvoicedBookingDue;
+
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+
+    const monthlyExpenses = expenses.reduce((sum, exp) => {
+      const rawDate = exp.expenseDate || exp.date || exp.createdAt;
+      if (!rawDate) return sum;
+      const d = new Date(rawDate);
       if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) {
         return sum + (Number(exp.amount) || 0);
       }
       return sum;
     }, 0);
-  }, [expenses]);
 
-  const todayExpenses = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
-    return expenses.reduce((sum, exp) => {
-      const dStr = (exp.expenseDate || exp.date || '').split('T')[0];
-      if (dStr === today) {
-        return sum + (Number(exp.amount) || 0);
+    return {
+      totalClients,
+      totalEnquiries,
+      pendingQuotations,
+      confirmedBookings,
+      todaysEventsCount,
+      totalRevenue,
+      pendingPayments,
+      monthlyExpenses
+    };
+  }, [customers, inquiries, quotations, bookings, invoices, expenses, todayStr]);
+
+  // Global search results inside Dashboard search bar
+  const searchResults = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    if (!q) return [];
+
+    const results: Array<{
+      id: string;
+      title: string;
+      meta: string;
+      type: string;
+      tab: string;
+    }> = [];
+
+    customers.forEach((c) => {
+      if (
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.phone || '').includes(q) ||
+        (c.email || '').toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `c-${c.id}`,
+          title: c.name,
+          meta: `${c.phone}${c.city ? ` · ${c.city}` : ''}`,
+          type: 'Client',
+          tab: 'customers'
+        });
       }
-      return sum;
-    }, 0);
-  }, [expenses]);
+    });
 
-  // 2. Data for Charts
-  // Monthly Revenue trend
+    bookings.forEach((b) => {
+      if (
+        (b.customerName || '').toLowerCase().includes(q) ||
+        (b.subType || '').toLowerCase().includes(q) ||
+        (b.requirements?.eventType || '').toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `b-${b.id}`,
+          title: b.subType || b.requirements?.eventType || 'Booking',
+          meta: `${b.customerName} · ${b.bookingDate || ''}`,
+          type: 'Booking',
+          tab: 'bookings'
+        });
+      }
+    });
+
+    quotations.forEach((qt) => {
+      if (
+        (qt.quotationNumber || '').toLowerCase().includes(q) ||
+        (qt.customerName || '').toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `q-${qt.id}`,
+          title: `${qt.quotationNumber} · ${qt.customerName}`,
+          meta: `${qt.eventType} · ₹${(qt.grandTotal || 0).toLocaleString('en-IN')}`,
+          type: 'Quotation',
+          tab: 'quotations'
+        });
+      }
+    });
+
+    invoices.forEach((inv) => {
+      if (
+        (inv.invoiceNumber || '').toLowerCase().includes(q) ||
+        (inv.customerName || '').toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `i-${inv.id}`,
+          title: `${inv.invoiceNumber} · ${inv.customerName}`,
+          meta: `₹${(inv.grandTotal || 0).toLocaleString('en-IN')}`,
+          type: 'Invoice',
+          tab: 'invoices'
+        });
+      }
+    });
+
+    inquiries.forEach((inq) => {
+      if (
+        (inq.customerName || '').toLowerCase().includes(q) ||
+        (inq.mobileNumber || '').includes(q) ||
+        (inq.eventType || '').toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `e-${inq.id}`,
+          title: `${inq.customerName} · ${inq.eventType}`,
+          meta: `${inq.inquiryNumber} · ${inq.mobileNumber}`,
+          type: 'Enquiry',
+          tab: 'enquiry'
+        });
+      }
+    });
+
+    services.forEach((srv) => {
+      if ((srv.name || '').toLowerCase().includes(q)) {
+        results.push({
+          id: `s-${srv.id}`,
+          title: srv.name,
+          meta: `${srv.categoryName} · ₹${(srv.basePrice || 0).toLocaleString('en-IN')}`,
+          type: 'Service',
+          tab: 'services'
+        });
+      }
+    });
+
+    return results.slice(0, 8);
+  }, [globalSearch, customers, bookings, quotations, invoices, inquiries, services]);
+
+  // Monthly Revenue vs Expenses Chart Data (Real Firebase Data)
   const chartData = useMemo(() => {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const currentYear = new Date().getFullYear();
-    const monthlyTotals = Array(12).fill(0);
-    const monthlyExpenses = Array(12).fill(0);
+    const monthlyRev = Array(12).fill(0);
+    const monthlyExp = Array(12).fill(0);
 
-    invoices.forEach(inv => {
-      const date = new Date(inv.invoiceDate);
-      if (date.getFullYear() === currentYear) {
-        const monthIndex = date.getMonth();
-        monthlyTotals[monthIndex] += inv.grandTotal;
+    invoices.forEach((inv) => {
+      if (inv.paymentStatus === 'cancelled') return;
+      const d = new Date(inv.invoiceDate || inv.createdAt);
+      if (!isNaN(d.getTime()) && d.getFullYear() === currentYear) {
+        monthlyRev[d.getMonth()] += Number(inv.grandTotal) || 0;
       }
     });
 
-    expenses.forEach(exp => {
-      const date = new Date(exp.date);
-      if (date.getFullYear() === currentYear) {
-        const monthIndex = date.getMonth();
-        monthlyExpenses[monthIndex] += exp.amount;
+    expenses.forEach((exp) => {
+      const d = new Date(exp.expenseDate || exp.date || exp.createdAt);
+      if (!isNaN(d.getTime()) && d.getFullYear() === currentYear) {
+        monthlyExp[d.getMonth()] += Number(exp.amount) || 0;
       }
     });
 
-    return months.map((month, index) => ({
-      name: month,
-      Revenue: monthlyTotals[index],
-      Expenses: monthlyExpenses[index],
+    return months.map((name, idx) => ({
+      name,
+      Revenue: monthlyRev[idx],
+      Expenses: monthlyExp[idx]
     }));
   }, [invoices, expenses]);
 
-  // Studio vs Printing revenue split
-  const businessSplitData = useMemo(() => {
-    let studioRevenue = 0;
-    let printingRevenue = 0;
-
-    bookings.forEach(b => {
-      if (b.jobType === 'studio_shoot') {
-        studioRevenue += b.totalAmount;
-      } else {
-        printingRevenue += b.totalAmount;
-      }
-    });
-
-    if (studioRevenue === 0 && printingRevenue === 0) {
-      return [
-        { name: 'Photo Studio', value: 1 },
-        { name: 'Printing Press', value: 1 },
-      ];
-    }
-
-    return [
-      { name: 'Photo Studio', value: studioRevenue },
-      { name: 'Printing Press', value: printingRevenue },
-    ];
-  }, [bookings]);
-
-  const COLORS = ['#3b82f6', '#10b981'];
-
-  // 3. Team & Staff Calculations
-  const totalTeamsCount = useMemo(() => teams?.length || 0, [teams]);
-  
-  const availableTeamsCount = useMemo(() => {
-    return teams?.filter(t => t.availability === 'available' && t.status === 'active').length || 0;
-  }, [teams]);
-
-  const busyTeamsCount = useMemo(() => {
-    return teams?.filter(t => t.availability === 'busy' && t.status === 'active').length || 0;
-  }, [teams]);
-
-  const availablePhotographersCount = useMemo(() => {
-    return employees?.filter(e => (e.role === 'photographer' || e.role === 'cinematographer') && e.status === 'available').length || 0;
-  }, [employees]);
-
-  // Today's Date
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-
-  const todayEvents = useMemo(() => {
-    return bookings.filter(b => b.bookingDate === todayStr && b.status !== 'cancelled');
+  // Upcoming Events (from today onward)
+  const upcomingEvents = useMemo(() => {
+    return bookings
+      .filter(
+        (b) =>
+          b.status !== 'completed' &&
+          b.status !== 'delivered' &&
+          b.status !== 'cancelled' &&
+          (b.bookingDate ? b.bookingDate >= todayStr : true)
+      )
+      .sort((a, b) => (a.bookingDate || '').localeCompare(b.bookingDate || ''))
+      .slice(0, 5);
   }, [bookings, todayStr]);
 
-  // Upcoming photo shoots
-  const upcomingShoots = useMemo(() => {
-    return bookings
-      .filter(b => b.status !== 'completed' && b.status !== 'delivered' && b.status !== 'cancelled')
-      .sort((a, b) => new Date(a.bookingDate).getTime() - new Date(b.bookingDate).getTime())
+  // Recent Quotations
+  const recentQuotations = useMemo(() => {
+    return [...quotations]
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
       .slice(0, 5);
+  }, [quotations]);
+
+  // Booking Status Breakdown
+  const bookingStatusSummary = useMemo(() => {
+    const total = bookings.length || 1;
+    const groups = [
+      {
+        label: 'Pending / Scheduled',
+        count: bookings.filter((b) => b.status === 'pending' || b.status === 'assigned').length,
+        barColor: 'bg-amber-500',
+        textColor: 'text-amber-700'
+      },
+      {
+        label: 'Shooting / Editing',
+        count: bookings.filter(
+          (b) =>
+            b.status === 'shooting_started' ||
+            b.status === 'editing' ||
+            b.status === 'designing' ||
+            b.status === 'album_designing'
+        ).length,
+        barColor: 'bg-blue-600',
+        textColor: 'text-blue-700'
+      },
+      {
+        label: 'Printing / Ready',
+        count: bookings.filter(
+          (b) =>
+            b.status === 'printing' ||
+            b.status === 'ready_for_delivery' ||
+            b.status === 'completed'
+        ).length,
+        barColor: 'bg-indigo-600',
+        textColor: 'text-indigo-700'
+      },
+      {
+        label: 'Delivered',
+        count: bookings.filter((b) => b.status === 'delivered').length,
+        barColor: 'bg-emerald-600',
+        textColor: 'text-emerald-700'
+      },
+      {
+        label: 'Cancelled',
+        count: bookings.filter((b) => b.status === 'cancelled').length,
+        barColor: 'bg-rose-500',
+        textColor: 'text-rose-700'
+      }
+    ];
+
+    return groups.map((g) => ({
+      ...g,
+      percent: bookings.length > 0 ? Math.round((g.count / total) * 100) : 0
+    }));
   }, [bookings]);
 
+  // Low Inventory Alerts
+  const lowInventoryItems = useMemo(() => {
+    return inventory
+      .filter((item) => {
+        const stock =
+          typeof item.currentStock === 'number' ? item.currentStock : item.quantity || 0;
+        const min =
+          typeof item.minStockAlert === 'number'
+            ? item.minStockAlert
+            : item.minThreshold ?? 5;
+        return stock <= min;
+      })
+      .slice(0, 5);
+  }, [inventory]);
+
+  // Recent Activities (real chronological log across Firebase collections)
+  const recentActivities = useMemo(() => {
+    const feed: Array<{
+      id: string;
+      title: string;
+      detail: string;
+      timestamp: string;
+      type: string;
+      targetTab: string;
+    }> = [];
+
+    bookings.slice(0, 6).forEach((b) => {
+      feed.push({
+        id: `act-b-${b.id}`,
+        title: `Booking · ${b.customerName}`,
+        detail: `${b.subType || b.requirements?.eventType || 'Shoot'} (${b.status.replace(/_/g, ' ')})`,
+        timestamp: b.updatedAt || b.createdAt || b.bookingDate,
+        type: 'Booking',
+        targetTab: 'bookings'
+      });
+    });
+
+    invoices.slice(0, 6).forEach((inv) => {
+      feed.push({
+        id: `act-i-${inv.id}`,
+        title: `Invoice ${inv.invoiceNumber}`,
+        detail: `${inv.customerName} · ₹${(inv.grandTotal || 0).toLocaleString('en-IN')}`,
+        timestamp: inv.updatedAt || inv.createdAt || inv.invoiceDate,
+        type: 'Invoice',
+        targetTab: 'invoices'
+      });
+    });
+
+    quotations.slice(0, 4).forEach((qt) => {
+      feed.push({
+        id: `act-q-${qt.id}`,
+        title: `Quotation ${qt.quotationNumber}`,
+        detail: `${qt.customerName} · ${qt.status.replace(/_/g, ' ')}`,
+        timestamp: qt.updatedAt || qt.createdAt,
+        type: 'Quotation',
+        targetTab: 'quotations'
+      });
+    });
+
+    inquiries.slice(0, 4).forEach((inq) => {
+      feed.push({
+        id: `act-e-${inq.id}`,
+        title: `Enquiry · ${inq.customerName}`,
+        detail: `${inq.eventType} (${inq.inquiryNumber})`,
+        timestamp: inq.updatedAt || inq.createdAt || inq.inquiryDate,
+        type: 'Enquiry',
+        targetTab: 'enquiry'
+      });
+    });
+
+    expenses.slice(0, 4).forEach((exp) => {
+      feed.push({
+        id: `act-x-${exp.id}`,
+        title: `Expense · ${exp.expenseName || exp.category}`,
+        detail: `₹${(Number(exp.amount) || 0).toLocaleString('en-IN')}`,
+        timestamp: exp.updatedAt || exp.createdAt || exp.expenseDate || exp.date,
+        type: 'Expense',
+        targetTab: 'expenses'
+      });
+    });
+
+    customers.slice(0, 4).forEach((c) => {
+      feed.push({
+        id: `act-c-${c.id}`,
+        title: `Client · ${c.name}`,
+        detail: c.phone || 'Added to directory',
+        timestamp: c.createdAt,
+        type: 'Client',
+        targetTab: 'customers'
+      });
+    });
+
+    return feed
+      .filter((f) => Boolean(f.timestamp))
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+      .slice(0, 6);
+  }, [bookings, invoices, quotations, inquiries, expenses, customers]);
+
+  const formatShortDate = (iso?: string) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso.slice(0, 10);
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  };
+
+  // 8 KPI Cards Config
+  const kpiCards = [
+    {
+      label: 'Total Clients',
+      value: kpis.totalClients.toLocaleString('en-IN'),
+      sub: 'Registered CRM directory',
+      icon: Users,
+      accent: 'bg-blue-50 text-blue-600',
+      tab: 'customers'
+    },
+    {
+      label: 'Total Enquiries',
+      value: kpis.totalEnquiries.toLocaleString('en-IN'),
+      sub: `${inquiries.filter((i) => i.status === 'new_inquiry' || i.status === 'follow_up').length} active follow-ups`,
+      icon: HelpCircle,
+      accent: 'bg-sky-50 text-sky-600',
+      tab: 'enquiry'
+    },
+    {
+      label: 'Pending Quotations',
+      value: kpis.pendingQuotations.toLocaleString('en-IN'),
+      sub: `${quotations.length} total estimates`,
+      icon: FileText,
+      accent: 'bg-indigo-50 text-indigo-600',
+      tab: 'quotations'
+    },
+    {
+      label: 'Confirmed Bookings',
+      value: kpis.confirmedBookings.toLocaleString('en-IN'),
+      sub: `${bookings.filter((b) => b.status === 'delivered').length} delivered`,
+      icon: CalendarCheck,
+      accent: 'bg-emerald-50 text-emerald-600',
+      tab: 'bookings'
+    },
+    {
+      label: "Today's Events",
+      value: kpis.todaysEventsCount.toLocaleString('en-IN'),
+      sub: todayStr,
+      icon: CalendarIcon,
+      accent: 'bg-violet-50 text-violet-600',
+      tab: 'calendar'
+    },
+    {
+      label: 'Total Revenue',
+      value: `₹${kpis.totalRevenue.toLocaleString('en-IN')}`,
+      sub: 'Collected payments',
+      icon: IndianRupee,
+      accent: 'bg-blue-50 text-blue-600',
+      tab: 'invoices'
+    },
+    {
+      label: 'Pending Payments',
+      value: `₹${kpis.pendingPayments.toLocaleString('en-IN')}`,
+      sub: 'Outstanding balance due',
+      icon: Clock,
+      accent: 'bg-amber-50 text-amber-600',
+      tab: 'invoices'
+    },
+    {
+      label: 'Monthly Expenses',
+      value: `₹${kpis.monthlyExpenses.toLocaleString('en-IN')}`,
+      sub: 'Current month spending',
+      icon: Wallet,
+      accent: 'bg-rose-50 text-rose-600',
+      tab: 'expenses'
+    }
+  ];
+
+  // Quick Access Shortcuts (all real working modules)
+  const quickShortcuts = [
+    {
+      id: 'add-client',
+      label: 'Add Client',
+      hint: 'New CRM contact',
+      icon: UserPlus,
+      iconBg: 'bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+      onClick: onQuickCustomer
+    },
+    {
+      id: 'quick-order',
+      label: 'Quick Order',
+      hint: 'Orders & billing',
+      icon: ShoppingBag,
+      iconBg: 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white',
+      onClick: () => setActiveTab('orders', 'order_list')
+    },
+    {
+      id: 'create-quotation',
+      label: 'Create Quotation',
+      hint: 'Send price estimate',
+      icon: FilePlus2,
+      iconBg: 'bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white',
+      onClick: () => (onQuickQuotation ? onQuickQuotation() : setActiveTab('quotations'))
+    },
+    {
+      id: 'add-booking',
+      label: 'Add Booking',
+      hint: 'Schedule shoot or print',
+      icon: CalendarPlus,
+      iconBg: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
+      onClick: onQuickBooking
+    },
+    {
+      id: 'add-expense',
+      label: 'Add Expense',
+      hint: 'Record bill or payout',
+      icon: ReceiptText,
+      iconBg: 'bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white',
+      onClick: () => (onQuickExpense ? onQuickExpense() : setActiveTab('expenses', 'expenses_tab'))
+    },
+    {
+      id: 'manage-teams',
+      label: 'Manage Teams',
+      hint: `${teams.length} crews · ${employees.length} staff`,
+      icon: Shield,
+      iconBg: 'bg-violet-50 text-violet-600 group-hover:bg-violet-600 group-hover:text-white',
+      onClick: () => setActiveTab('teams')
+    }
+  ];
+
+  const clientUsagePct = Math.min(100, Math.round((kpis.totalClients / planLimits.clients) * 100));
+  const bookingUsagePct = Math.min(100, Math.round((bookings.length / planLimits.bookings) * 100));
+
   return (
-    <div className="space-y-6 font-sans" id="dashboard-tab">
-      {/* Title & Breadcrumbs Bar */}
-      <div className="flex items-center justify-between pb-1">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight" id="dashboard-title">
-            Dashboard
-          </h1>
-        </div>
-        <div className="text-xs text-slate-500 font-medium">
-          Home &gt; <span className="text-slate-800 font-semibold">Dashboard</span>
-        </div>
-      </div>
-
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4" id="kpi-grid">
-        {/* Total Service Group - Orange */}
-        <div
-          onClick={() => setActiveTab('service_groups')}
-          className="bg-[#ff9800] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
-        >
-          <p className="text-xs font-semibold text-white/90">Service Groups</p>
-          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">2</h3>
-        </div>
-
-        {/* Total Service - Red */}
-        <div
-          onClick={() => setActiveTab('services')}
-          className="bg-[#ff4b4b] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
-        >
-          <p className="text-xs font-semibold text-white/90">Services</p>
-          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">8</h3>
-        </div>
-
-        {/* Total Orders - Emerald Green */}
-        <div
-          onClick={() => setActiveTab('orders')}
-          className="bg-[#00a65a] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
-        >
-          <p className="text-xs font-semibold text-white/90">Total Orders</p>
-          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
-            {bookings.length > 0 ? bookings.length : 6}
-          </h3>
-        </div>
-
-        {/* Total Inquiry - Royal Blue */}
-        <div
-          onClick={() => setActiveTab('enquiry')}
-          className="bg-[#2196f3] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
-        >
-          <p className="text-xs font-semibold text-white/90">Total Inquiry</p>
-          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
-            {inquiries.length > 0 ? inquiries.length : 2}
-          </h3>
-        </div>
-
-        {/* Total Quotations - Indigo / Purple */}
-        <div
-          onClick={() => setActiveTab('quotations')}
-          className="bg-[#6366f1] text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
-        >
-          <p className="text-xs font-semibold text-white/90">Quotations</p>
-          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
-            {quotations.length > 0 ? quotations.length : 0}
-          </h3>
-        </div>
-
-        {/* Total Inventory Items - Amber */}
-        <div
-          onClick={() => setActiveTab('inventory')}
-          className="bg-amber-600 text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
-        >
-          <p className="text-xs font-semibold text-white/90 flex items-center gap-1">
-            📦 Total Inventory
-          </p>
-          <h3 className="text-2xl font-extrabold mt-1 tracking-tight">
-            {inventory.length}
-          </h3>
-        </div>
-
-        {/* This Month Expenses - Rose */}
-        <div
-          onClick={() => setActiveTab('expenses')}
-          className="bg-rose-600 text-white rounded-xl p-4 shadow-xs cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]"
-        >
-          <p className="text-xs font-semibold text-white/90 flex items-center gap-1">
-            💸 Month Expense
-          </p>
-          <h3 className="text-2xl font-extrabold mt-1 tracking-tight truncate">
-            ₹{thisMonthExpenses.toLocaleString('en-IN')}
-          </h3>
-        </div>
-      </div>
-
-      {/* Operational Highlights: Low Stock Alert & Today's Expense Banner */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Low Stock Alert Box */}
-        <div
-          onClick={() => setActiveTab('inventory')}
-          className="bg-white rounded-xl border border-amber-200 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-amber-300 hover:bg-amber-50/40 transition"
-        >
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold shrink-0">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">Low Stock Alert</h4>
-                {lowStockAlerts > 0 ? (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">
-                    {lowStockAlerts} items low
+    <div className="space-y-6" id="dashboard-tab">
+      {/* 1. WELCOME & SUBSCRIPTION PLAN BANNER */}
+      <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          {/* Welcome Message & Studio Info */}
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span className="font-semibold text-blue-600">LensMaster Workspace</span>
+              {studioAddress && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 truncate max-w-md">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    {studioAddress}
                   </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                    Stock Healthy
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {lowStockAlerts > 0
-                  ? 'Raw materials or blanks are below minimum reorder thresholds. Click to restock.'
-                  : 'All materials and store inventories are well-stocked.'}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
-        </div>
-
-        {/* Today's Expense Box */}
-        <div
-          onClick={() => setActiveTab('expenses')}
-          className="bg-white rounded-xl border border-rose-200 p-4 shadow-xs flex items-center justify-between cursor-pointer hover:border-rose-300 hover:bg-rose-50/40 transition"
-        >
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold shrink-0">
-              <DollarSign className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">Today's Expense</h4>
-                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold font-mono">
-                  ₹{todayExpenses.toLocaleString('en-IN')}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Daily operational spending, bills & supplier settlements. Click to view or add.
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
-        </div>
-      </div>
-
-      {/* Todays Order Panel (Page 2 Reference Design) */}
-      <div className="bg-white rounded border border-gray-200/90 shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-800">Todays Order</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50 border-b border-gray-200 text-slate-600 font-semibold">
-              <tr>
-                <th className="px-4 py-3">#</th>
-                <th className="px-4 py-3">Customer Name</th>
-                <th className="px-4 py-3">Invoice No</th>
-                <th className="px-4 py-3">Contact</th>
-                <th className="px-4 py-3">Address</th>
-                <th className="px-4 py-3">Event Type</th>
-                <th className="px-4 py-3">Total</th>
-                <th className="px-4 py-3 text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-slate-700">
-              {bookings.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                    No orders scheduled for today
-                  </td>
-                </tr>
-              ) : (
-                bookings.slice(0, 6).map((booking: any, idx) => (
-                  <tr key={booking.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-4 py-3 font-medium">{idx + 1}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">{booking.customerName}</td>
-                    <td className="px-4 py-3 text-slate-600">{booking.invoiceNumber || `INV-000${idx + 1}`}</td>
-                    <td className="px-4 py-3">{booking.customerPhone || '9876543210'}</td>
-                    <td className="px-4 py-3 max-w-[150px] truncate">{booking.venue || booking.location || 'Main Studio'}</td>
-                    <td className="px-4 py-3">{booking.eventType || booking.serviceType || 'Photography'}</td>
-                    <td className="px-4 py-3 font-bold text-slate-900">₹{(booking.totalAmount || 15000).toLocaleString('en-IN')}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-center gap-1">
-                        <button
-                          onClick={() => setActiveTab('orders')}
-                          className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 transition active:scale-95"
-                          title="Print Invoice (बिल प्रिंट करें)"
-                        >
-                          <Printer className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setActiveTab('orders')}
-                          className="p-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white border border-blue-200 transition active:scale-95"
-                          title="Download PDF (डाउनलोड करें)"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setActiveTab('orders')}
-                          className="p-1.5 rounded-lg bg-green-50 text-green-700 hover:bg-green-600 hover:text-white border border-green-200 transition active:scale-95"
-                          title="Share on WhatsApp (व्हाट्सएप शेयर)"
-                        >
-                          <Share2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setActiveTab('orders')}
-                          className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-800 hover:text-white border border-slate-200 transition active:scale-95"
-                          title="View / Details"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                </>
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* KPI Cards (Grid) */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4" id="kpi-grid">
-        {/* Total Revenue */}
-        <motion.div
-          whileHover={{ y: -5 }}
-          transition={{ duration: 0.2 }}
-          className="relative overflow-hidden rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)] hover:shadow-[0_15px_35px_rgba(0,0,0,0.06)] transition-all duration-300"
-          id="kpi-revenue"
-        >
-          <div className="flex items-start justify-between">
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Collected Revenue</p>
-              <h3 className="text-2xl font-bold text-gray-950 font-sans tracking-tight">
-                ₹{totalRevenue.toLocaleString('en-IN')}
-              </h3>
             </div>
-            <div className="rounded-[14px] bg-[#2563EB] p-3 text-white shadow-lg shadow-blue-500/20">
-              <DollarSign className="h-5.5 w-5.5" />
-            </div>
-          </div>
-          <div className="mt-5 pt-4 border-t border-gray-50 flex items-center text-xs text-gray-400">
-            <span className="flex items-center font-bold text-emerald-500 mr-2 bg-emerald-50 px-2 py-0.5 rounded-full text-[10px]">
-              <TrendingUp className="mr-1 h-3 w-3" />
-              LIVE
-            </span>
-            <span>Synced from Invoice receipts</span>
-          </div>
-        </motion.div>
-
-        {/* Active Orders */}
-        <motion.div
-          whileHover={{ y: -5 }}
-          transition={{ duration: 0.2 }}
-          className="relative overflow-hidden rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)] hover:shadow-[0_15px_35px_rgba(0,0,0,0.06)] transition-all duration-300"
-          id="kpi-orders"
-        >
-          <div className="flex items-start justify-between">
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Active Bookings / Jobs</p>
-              <h3 className="text-2xl font-bold text-gray-950 font-sans tracking-tight">
-                {activeOrders}
-              </h3>
-            </div>
-            <div className="rounded-[14px] bg-[#8B5CF6] p-3 text-white shadow-lg shadow-purple-500/20">
-              <ShoppingBag className="h-5.5 w-5.5" />
-            </div>
-          </div>
-          <div className="mt-5 pt-4 border-t border-gray-50 flex items-center text-xs text-gray-400">
-            <span className="font-bold text-purple-600 bg-purple-50 px-2.5 py-0.5 rounded-full mr-1.5 text-[10px]">
-              {bookings.filter(b => b.status === 'pending').length} pending
-            </span>
-            <span>Photoshoots & flex prints</span>
-          </div>
-        </motion.div>
-
-        {/* Low Stock Alerts */}
-        <motion.div
-          whileHover={{ y: -5 }}
-          transition={{ duration: 0.2 }}
-          className="relative overflow-hidden rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)] hover:shadow-[0_15px_35px_rgba(0,0,0,0.06)] transition-all duration-300"
-          id="kpi-inventory"
-        >
-          <div className="flex items-start justify-between">
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Material Stock Alerts</p>
-              <h3 className={`text-2xl font-bold font-sans tracking-tight ${lowStockAlerts > 0 ? 'text-[#F59E0B]' : 'text-gray-950'}`}>
-                {lowStockAlerts}
-              </h3>
-            </div>
-            <div className={`rounded-[14px] p-3 text-white shadow-lg ${
-              lowStockAlerts > 0 
-                ? 'bg-[#F59E0B] shadow-amber-500/20' 
-                : 'bg-[#10B981] shadow-emerald-500/20'
-            }`}>
-              <AlertTriangle className="h-5.5 w-5.5" />
-            </div>
-          </div>
-          <div className="mt-5 pt-4 border-t border-gray-50 flex items-center text-xs text-gray-400">
-            {lowStockAlerts > 0 ? (
-              <span className="font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full text-[10px]">
-                Replenish soon
-              </span>
-            ) : (
-              <span className="font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full text-[10px]">
-                All healthy
-              </span>
-            )}
-            <span className="ml-1.5 truncate">Paper, inks & flex rolls</span>
-          </div>
-        </motion.div>
-
-        {/* Expenses */}
-        <motion.div
-          whileHover={{ y: -5 }}
-          transition={{ duration: 0.2 }}
-          className="relative overflow-hidden rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)] hover:shadow-[0_15px_35px_rgba(0,0,0,0.06)] transition-all duration-300"
-          id="kpi-expenses"
-        >
-          <div className="flex items-start justify-between">
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Total Expenses</p>
-              <h3 className="text-2xl font-bold text-gray-950 font-sans tracking-tight">
-                ₹{totalExp.toLocaleString('en-IN')}
-              </h3>
-            </div>
-            <div className="rounded-[14px] bg-[#EF4444] p-3 text-white shadow-lg shadow-rose-500/20">
-              <TrendingUp className="h-5.5 w-5.5" />
-            </div>
-          </div>
-          <div className="mt-5 pt-4 border-t border-gray-50 flex items-center text-xs text-gray-400">
-            <span className="font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full mr-1.5 text-[10px]">
-              ₹{expenses.filter(e => e.category === 'materials').reduce((sum, e) => sum + e.amount, 0).toLocaleString('en-IN')}
-            </span>
-            <span className="truncate">Spent on media supplies</span>
-          </div>
-        </motion.div>
-      </div>
-
-      {/* TEAM & PHOTOGRAPHER DEPLOYMENT STATUS BAR */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 rounded-2xl p-6 text-white shadow-lg space-y-4">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-          <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-blue-400 bg-blue-500/10 px-2.5 py-1 rounded-md border border-blue-500/20">
-              Real-Time Team Operations
-            </span>
-            <h2 className="text-xl font-black font-display tracking-tight mt-1 text-white">
-              Photography Teams & Crew Availability
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-display">
+              Welcome back, {displayStudioName}
             </h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Here is your live studio performance, upcoming shoots, client billing, and inventory status.
+            </p>
           </div>
 
-          <button
-            onClick={() => setActiveTab('teams')}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl transition shadow-md shadow-blue-600/30 inline-flex items-center gap-1.5"
-          >
-            Manage Teams & Staff →
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2 border-t border-slate-700/60">
-          <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700/50">
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Teams</span>
-            <span className="text-2xl font-black text-white">{totalTeamsCount}</span>
-          </div>
-
-          <div className="bg-emerald-900/30 p-3.5 rounded-xl border border-emerald-500/30">
-            <span className="text-[10px] font-bold uppercase text-emerald-400 block">Available Teams</span>
-            <span className="text-2xl font-black text-emerald-300">{availableTeamsCount}</span>
-          </div>
-
-          <div className="bg-amber-900/30 p-3.5 rounded-xl border border-amber-500/30">
-            <span className="text-[10px] font-bold uppercase text-amber-400 block">Busy Teams</span>
-            <span className="text-2xl font-black text-amber-300">{busyTeamsCount}</span>
-          </div>
-
-          <div className="bg-blue-900/30 p-3.5 rounded-xl border border-blue-500/30">
-            <span className="text-[10px] font-bold uppercase text-blue-300 block">Available Photographers</span>
-            <span className="text-2xl font-black text-blue-200">{availablePhotographersCount}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Action Center & Grid Layout */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3" id="dashboard-bento">
-        {/* Quick Actions Panel */}
-        <div className="lg:col-span-1 space-y-6" id="action-center">
-          <div className="rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
-            <h2 className="text-lg font-bold text-gray-900 flex items-center font-sans tracking-tight">
-              Quick Action Center
-            </h2>
-            <div className="mt-5 space-y-3.5">
-              <button
-                onClick={onQuickBooking}
-                className="w-full flex items-center justify-between rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] p-4 text-white shadow-md shadow-blue-500/10 hover:shadow-lg hover:shadow-blue-500/25 transition-all duration-200 active:scale-[0.99]"
-                id="btn-quick-booking"
-              >
-                <div className="flex items-center">
-                  <div className="rounded-lg bg-white/10 p-2 mr-3">
-                    <Plus className="h-5 w-5" />
-                  </div>
-                  <div className="text-left">
-                    <p className="font-semibold text-sm">New Booking / Job</p>
-                    <p className="text-xs text-blue-100">Studio shoot or printing roll</p>
-                  </div>
+          {/* Subscription Plan Card & Usage */}
+          <div className="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-4 sm:min-w-[360px] lg:max-w-[440px] flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    isPremiumPlan ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'
+                  }`}
+                >
+                  <Crown className="h-4.5 w-4.5" />
                 </div>
-                <ChevronRight className="h-5 w-5 opacity-90" />
-              </button>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-900 truncate">{currentPlan}</span>
+                    <span className="text-[11px] font-medium text-emerald-700">Active</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 truncate">{planLimits.label}</p>
+                </div>
+              </div>
 
               <button
-                onClick={onQuickCustomer}
-                className="w-full flex items-center justify-between rounded-xl bg-white p-4 text-gray-900 border border-gray-200 hover:bg-gray-50/80 hover:border-gray-300 shadow-sm transition-all duration-200 active:scale-[0.99]"
-                id="btn-quick-customer"
+                type="button"
+                onClick={onOpenSubscription}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition whitespace-nowrap shrink-0 shadow-xs"
               >
-                <div className="flex items-center">
-                  <div className="rounded-lg bg-gray-100 p-2 mr-3 text-gray-700">
-                    <UserPlus className="h-5 w-5" />
-                  </div>
-                  <div className="text-left">
-                    <p className="font-semibold text-sm text-gray-900">Add New Client</p>
-                    <p className="text-xs text-gray-500">Register CRM contact</p>
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 text-gray-400" />
-              </button>
-
-              <button
-                onClick={() => setActiveTab('invoices')}
-                className="w-full flex items-center justify-between rounded-xl bg-white p-4 text-gray-900 border border-gray-200 hover:bg-gray-50/80 hover:border-gray-300 shadow-sm transition-all duration-200 active:scale-[0.99]"
-                id="btn-quick-invoice"
-              >
-                <div className="flex items-center">
-                  <div className="rounded-lg bg-gray-100 p-2 mr-3 text-gray-700">
-                    <DollarSign className="h-5 w-5" />
-                  </div>
-                  <div className="text-left">
-                    <p className="font-semibold text-sm text-gray-900">Generate Tax Invoice</p>
-                    <p className="text-xs text-gray-500">Draft itemized PDF bill</p>
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 text-gray-400" />
+                {isPremiumPlan ? 'Manage Subscription' : 'Upgrade Plan'}
               </button>
             </div>
-          </div>
 
-          {/* Upcomming Shoot Calendar Widgets */}
-          <div className="rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)]" id="upcoming-shoots-card">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center font-sans tracking-tight">
-                <CalendarIcon className="mr-2 h-5 w-5 text-[#2563EB]" />
-                Upcoming Shoots
-              </h2>
-              <span className="text-[10px] font-bold tracking-wider uppercase text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md">
-                Active Slots
-              </span>
+            {/* Real Usage Progress */}
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/70">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 font-medium">Clients</span>
+                  <span className="font-semibold text-slate-800 tabular-nums">
+                    {kpis.totalClients} / {planLimits.clients}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 rounded-full transition-all"
+                    style={{ width: `${clientUsagePct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500 font-medium">Bookings</span>
+                  <span className="font-semibold text-slate-800 tabular-nums">
+                    {bookings.length} / {planLimits.bookings}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-500 rounded-full transition-all"
+                    style={{ width: `${bookingUsagePct}%` }}
+                  />
+                </div>
+              </div>
             </div>
-            
-            {upcomingShoots.length === 0 ? (
-              <div className="py-8 text-center text-gray-400 text-sm font-medium">
-                No upcoming photoshoot sessions booked.
+          </div>
+        </div>
+      </section>
+
+      {/* 2. GLOBAL SEARCH BAR */}
+      <section className="relative">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-2 flex items-center gap-2 shadow-2xs focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition">
+          <Search className="h-4.5 w-4.5 text-slate-400 ml-2.5 shrink-0" />
+          <input
+            type="text"
+            value={globalSearch}
+            onChange={(e) => setGlobalSearch(e.target.value)}
+            placeholder="Quick search across clients, bookings, quotations, invoices, enquiries, or services..."
+            className="w-full py-2 px-1 text-sm text-slate-900 placeholder-slate-400 bg-transparent focus:outline-none"
+          />
+          {globalSearch && (
+            <button
+              type="button"
+              onClick={() => setGlobalSearch('')}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition mr-1"
+              aria-label="Clear global search"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {globalSearch.trim().length > 0 && (
+          <div className="mt-2 bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
+            {searchResults.length === 0 ? (
+              <div className="px-4 py-5 text-center text-xs text-slate-500">
+                No records matching "{globalSearch}" across your studio.
               </div>
             ) : (
-              <div className="space-y-4">
-                {upcomingShoots.map((shoot) => (
-                  <div key={shoot.id} className="flex items-start justify-between border-b border-gray-50 pb-3.5 last:border-0 last:pb-0">
-                    <div className="space-y-1">
-                      <h4 className="font-semibold text-sm text-gray-900">{shoot.customerName}</h4>
-                      <p className="text-xs text-gray-500 font-medium">{shoot.subType || 'General Shoot'}</p>
-                      <div className="flex items-center text-[11px] text-gray-400">
-                        <Clock className="h-3 w-3 mr-1 text-gray-400" />
-                        {shoot.bookingDate}
-                      </div>
+              <div className="divide-y divide-slate-100">
+                {searchResults.map((res) => (
+                  <button
+                    key={res.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(res.tab);
+                      setGlobalSearch('');
+                    }}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-4 hover:bg-slate-50 transition text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{res.title}</p>
+                      <p className="text-xs text-slate-500 truncate">{res.meta}</p>
                     </div>
-                    <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 capitalize">
-                      {shoot.status}
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 shrink-0">
+                      {res.type}
+                      <ArrowUpRight className="h-3.5 w-3.5" />
                     </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 3. QUICK ACCESS SHORTCUTS */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 font-display">Quick Access Shortcuts</h3>
+          <span className="text-xs text-slate-500">Launch frequent workflows in one click</span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {quickShortcuts.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                className="group bg-white rounded-2xl border border-slate-200/90 p-4 text-left hover:border-blue-300 hover:shadow-sm transition-all duration-150 flex flex-col items-start gap-3"
+              >
+                <div
+                  className={`h-11 w-11 rounded-xl flex items-center justify-center transition-colors duration-150 ${item.iconBg}`}
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 w-full">
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                    {item.label}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">{item.hint}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 4. DASHBOARD KPI CARDS (8 REAL FIREBASE METRICS) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="kpi-grid">
+        {kpiCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => setActiveTab(card.tab)}
+              className="bg-white rounded-2xl border border-slate-200/90 p-5 text-left hover:border-blue-300 hover:shadow-sm transition-all duration-150 flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-start justify-between gap-3 w-full">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-500 truncate">{card.label}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1.5 tracking-tight tabular-nums font-display truncate">
+                    {card.value}
+                  </p>
+                </div>
+                <div
+                  className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${card.accent}`}
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+              </div>
+              <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between w-full text-xs text-slate-500">
+                <span className="truncate">{card.sub}</span>
+                <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* 5. REVENUE ANALYTICS & BOOKING STATUS */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Revenue & Expense Chart */}
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 font-display">
+                Revenue & Expense Overview
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Monthly billed invoices vs recorded expenses ({new Date().getFullYear()})
+              </p>
+            </div>
+            <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-blue-600" />
+                Revenue
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-rose-500" />
+                Expenses
+              </span>
+            </div>
+          </div>
+
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="lmRevGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.16} />
+                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="lmExpGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#EF4444" stopOpacity={0.14} />
+                    <stop offset="95%" stopColor="#EF4444" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <XAxis
+                  dataKey="name"
+                  stroke="#94A3B8"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
+                <Tooltip
+                  formatter={(value: any) => `₹${Number(value).toLocaleString('en-IN')}`}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: '12px',
+                    border: '1px solid #E2E8F0',
+                    boxShadow: '0 8px 24px -4px rgba(15, 23, 42, 0.08)',
+                    fontSize: '12px'
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="Revenue"
+                  stroke="#2563EB"
+                  strokeWidth={2}
+                  fillOpacity={1}
+                  fill="url(#lmRevGrad)"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="Expenses"
+                  stroke="#EF4444"
+                  strokeWidth={2}
+                  fillOpacity={1}
+                  fill="url(#lmExpGrad)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Booking Status Breakdown */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 font-display">Booking Status</h3>
+                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  {bookings.length} total bookings tracked
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('bookings')}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+              >
+                View all
+              </button>
+            </div>
+
+            {bookings.length === 0 ? (
+              <div className="py-10 text-center space-y-2">
+                <Briefcase className="h-8 w-8 text-slate-300 mx-auto" />
+                <p className="text-xs text-slate-500">No bookings created yet.</p>
+                <button
+                  type="button"
+                  onClick={onQuickBooking}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Create First Booking
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4 mt-2">
+                {bookingStatusSummary.map((st) => (
+                  <div key={st.label} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-700">{st.label}</span>
+                      <span className={`font-semibold tabular-nums ${st.textColor}`}>
+                        {st.count} · {st.percent}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${st.barColor}`}
+                        style={{ width: `${st.percent}%` }}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
-        </div>
 
-        {/* Interactive Charts Panels */}
-        <div className="lg:col-span-2 space-y-6" id="dashboard-charts">
-          {/* Revenue and Expenses Trend Chart */}
-          <div className="rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
-              <h2 className="text-lg font-bold text-gray-900 font-sans tracking-tight">
-                Annual Financial Analytics
-              </h2>
-              <div className="flex items-center gap-4 text-xs font-semibold">
-                <span className="flex items-center gap-1.5 text-[#2563EB]">
-                  <span className="h-2 w-2 rounded-full bg-[#2563EB]"></span>
-                  Revenue
-                </span>
-                <span className="flex items-center gap-1.5 text-[#EF4444]">
-                  <span className="h-2 w-2 rounded-full bg-[#EF4444]"></span>
-                  Expenses
-                </span>
-              </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('work_orders')}
+            className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600 hover:text-blue-700"
+          >
+            <span>Open Post Production Pipeline</span>
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* 6. LOWER DASHBOARD PANELS: UPCOMING EVENTS, RECENT QUOTATIONS, RECENT ACTIVITIES, LOW INVENTORY */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Upcoming Events */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 font-display">Upcoming Events</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Scheduled shoots and print jobs</p>
             </div>
-            <div className="h-72" id="trend-chart-container">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.15}/>
-                      <stop offset="95%" stopColor="#2563EB" stopOpacity={0}/>
-                    </linearGradient>
-                    <linearGradient id="colorExp" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#EF4444" stopOpacity={0.15}/>
-                      <stop offset="95%" stopColor="#EF4444" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="name" stroke="#9ca3af" fontSize={11} fontWeight={500} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#9ca3af" fontSize={11} fontWeight={500} tickLine={false} axisLine={false} />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #f3f4f6', boxShadow: '0 4px 20px -2px rgba(0,0,0,0.05)' }}
-                    labelStyle={{ fontWeight: 'bold', color: '#111827' }}
-                  />
-                  <Area type="monotone" dataKey="Revenue" stroke="#2563EB" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRev)" />
-                  <Area type="monotone" dataKey="Expenses" stroke="#EF4444" strokeWidth={2.5} fillOpacity={1} fill="url(#colorExp)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('calendar')}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 whitespace-nowrap"
+            >
+              Open Calendar
+            </button>
           </div>
 
-          {/* Business Unit Distribution */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Split Pie Chart */}
-            <div className="rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)] flex flex-col justify-between">
-              <h3 className="text-base font-bold text-gray-900 mb-2 font-sans tracking-tight">Revenue Generation Split</h3>
-              <div className="h-48 relative flex items-center justify-center">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={businessSplitData}
-                      cx="50%"
-                      cy="40%"
-                      innerRadius={45}
-                      outerRadius={65}
-                      paddingAngle={5}
-                      dataKey="value"
-                    >
-                      {businessSplitData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => `₹${Number(value).toLocaleString('en-IN')}`} />
-                    <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            {/* Print Press & Studio Stock Stats */}
-            <div className="rounded-[18px] border border-gray-100 bg-white p-6 shadow-[0_8px_30px_rgb(0,0,0,0.02)] flex flex-col justify-between">
-              <div>
-                <h3 className="text-base font-bold text-gray-900 mb-4 font-sans tracking-tight">Stock Media Levels</h3>
-                <div className="space-y-4">
-                  {inventory.slice(0, 3).map((item) => {
-                    const stockPercent = Math.min(100, (item.quantity / (item.minThreshold * 2.5)) * 100);
-                    const isLow = item.quantity <= item.minThreshold;
-                    return (
-                      <div key={item.id} className="space-y-1.5">
-                        <div className="flex justify-between text-xs">
-                          <span className="font-semibold text-gray-700">{item.itemName}</span>
-                          <span className={`${isLow ? 'text-amber-600 font-bold' : 'text-gray-500 font-medium'}`}>
-                            {item.quantity} {item.unit}
-                          </span>
-                        </div>
-                        <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                          <div 
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              isLow ? 'bg-amber-500' : 'bg-[#2563EB]'
-                            }`} 
-                            style={{ width: `${stockPercent}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {inventory.length === 0 && (
-                    <p className="text-center text-gray-400 text-xs py-4 font-medium">No inventory items tracked yet.</p>
-                  )}
-                </div>
-              </div>
-              <button 
-                onClick={() => setActiveTab('expenses')}
-                className="mt-4 text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] flex items-center justify-end gap-0.5 transition"
+          {upcomingEvents.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <CalendarIcon className="h-8 w-8 text-slate-300 mx-auto" />
+              <p className="text-xs text-slate-500">No upcoming events scheduled.</p>
+              <button
+                type="button"
+                onClick={onQuickBooking}
+                className="text-xs font-semibold text-blue-600 hover:underline"
               >
-                Manage stock supplies <ChevronRight className="h-4 w-4" />
+                Schedule Event
               </button>
             </div>
-          </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {upcomingEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  onClick={() => setActiveTab('bookings')}
+                  className="py-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
+                      {ev.subType || ev.requirements?.eventType || 'Studio Event'}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                      {ev.customerName}
+                      <span aria-hidden="true"> · </span>
+                      {ev.bookingDate}
+                      {ev.requirements?.venue ? ` · ${ev.requirements.venue}` : ''}
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-blue-600 capitalize shrink-0">
+                    {ev.status.replace(/_/g, ' ')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
+
+        {/* Recent Quotations */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 font-display">Recent Quotations</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Latest client estimates & approvals</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('quotations')}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 whitespace-nowrap"
+            >
+              All Quotations
+            </button>
+          </div>
+
+          {recentQuotations.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <FileText className="h-8 w-8 text-slate-300 mx-auto" />
+              <p className="text-xs text-slate-500">No quotations sent yet.</p>
+              <button
+                type="button"
+                onClick={() => (onQuickQuotation ? onQuickQuotation() : setActiveTab('quotations'))}
+                className="text-xs font-semibold text-blue-600 hover:underline"
+              >
+                Create Quotation
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {recentQuotations.map((qt) => (
+                <div
+                  key={qt.id}
+                  onClick={() => setActiveTab('quotations')}
+                  className="py-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
+                      {qt.customerName}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                      {qt.quotationNumber}
+                      <span aria-hidden="true"> · </span>
+                      {qt.eventType}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-sm font-bold text-slate-900 tabular-nums">
+                      ₹{(qt.grandTotal || 0).toLocaleString('en-IN')}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500 capitalize">
+                      {qt.status.replace(/_/g, ' ')}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Activities */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 font-display">Recent Activities</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Live updates across your studio</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('reports')}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 whitespace-nowrap"
+            >
+              View Reports
+            </button>
+          </div>
+
+          {recentActivities.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-500">
+              Recent studio activity will appear here as you add records.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {recentActivities.map((act) => (
+                <div
+                  key={act.id}
+                  onClick={() => setActiveTab(act.targetTab)}
+                  className="py-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">{act.title}</p>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">{act.detail}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-xs font-medium text-slate-600">{act.type}</p>
+                    <p className="text-[11px] text-slate-400 tabular-nums">
+                      {formatShortDate(act.timestamp)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Low Inventory Alerts */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 font-display">Low Inventory Alerts</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Materials at or below reorder threshold
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('inventory', 'inventory_tab')}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 whitespace-nowrap"
+            >
+              Manage Stock
+            </button>
+          </div>
+
+          {lowInventoryItems.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto" />
+              <p className="text-sm font-semibold text-slate-800">All Stock Levels Healthy</p>
+              <p className="text-xs text-slate-500">
+                {inventory.length > 0
+                  ? `${inventory.length} tracked materials are above minimum stock levels.`
+                  : 'Add paper, album sheets, or ink rolls in Inventory to track alerts.'}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {lowInventoryItems.map((item) => {
+                const stock =
+                  typeof item.currentStock === 'number' ? item.currentStock : item.quantity || 0;
+                const min =
+                  typeof item.minStockAlert === 'number'
+                    ? item.minStockAlert
+                    : item.minThreshold ?? 5;
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => setActiveTab('inventory', 'inventory_tab')}
+                    className="py-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                        <AlertTriangle className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">
+                          {item.itemName}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {item.category || 'Material'} · Min alert: {min} {item.unit}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-amber-700 tabular-nums shrink-0">
+                      {stock} {item.unit} left
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

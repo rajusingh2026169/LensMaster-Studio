@@ -676,11 +676,51 @@ export function printQuotationDocument({
   const mobile = studioProfile?.mobileNumber || studioProfile?.phone || '';
   const bEmail = studioProfile?.email || studioProfile?.emailAddress || '';
   const gst = studioProfile?.gstNumber || '';
-  const logo = studioProfile?.logoUrl || '';
+  const logo = studioProfile?.studioLogo || studioProfile?.logoUrl || '';
   const authSig = studioProfile?.ownerName || 'Authorized Signatory';
   const sigImg = studioProfile?.signatureUrl || quotation?.digitalSignatureUrl || '';
   const terms = quotation?.termsAndConditions || studioProfile?.terms || '1. 50% advance required for booking confirmation.\n2. Balance due on the event date.\n3. Raw footage & edited album deliverable within 15-20 days.';
   const termsArray = terms.split('\n').filter((t: string) => t.trim().length > 0);
+
+  const scheduleHtml = Array.isArray(quotation.eventSchedule) && quotation.eventSchedule.length > 0
+    ? `
+      <div style="margin-top: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px;">
+        <div style="font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">Event Schedule</div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+          ${quotation.eventSchedule.map((ev: any) => `
+            <tr style="border-top: 1px solid #e2e8f0;">
+              <td style="padding: 5px 4px; font-weight: 700; color: #0f172a;">${ev.eventName || 'Event'}</td>
+              <td style="padding: 5px 4px; color: #475569;">${ev.eventDate || 'TBD'} ${ev.startTime ? `(${ev.startTime})` : ''}</td>
+              <td style="padding: 5px 4px; color: #475569;">${ev.venue || ''}</td>
+            </tr>
+          `).join('')}
+        </table>
+      </div>
+    `
+    : '';
+
+  const packageHtml = quotation.selectedPackageName
+    ? `
+      <div style="margin-top: 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px;">
+        <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: #1e3a8a;">
+          <span>Package: ${quotation.selectedPackageName}</span>
+          ${quotation.packagePrice ? `<span>₹${Number(quotation.packagePrice).toLocaleString('en-IN')}</span>` : ''}
+        </div>
+        ${Array.isArray(quotation.packageDeliverables) && quotation.packageDeliverables.length > 0
+          ? `<div style="font-size: 11px; color: #334155; margin-top: 4px;">Includes: ${quotation.packageDeliverables.join(' · ')}</div>`
+          : ''}
+      </div>
+    `
+    : '';
+
+  const paymentPlanHtml = Array.isArray(quotation.paymentPlan) && quotation.paymentPlan.length > 0
+    ? quotation.paymentPlan.map((inst: any) => `
+        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #475569; margin-top: 3px;">
+          <span>${inst.title}${inst.percentage ? ` (${inst.percentage}%)` : ''}</span>
+          <strong style="color: #0f172a; font-family: monospace;">₹${Number(inst.amount || 0).toLocaleString('en-IN')}</strong>
+        </div>
+      `).join('')
+    : '<div style="font-size: 11px; color: #64748b; margin-top: 4px; line-height: 1.5;">50% advance payment required upon quote approval to reserve dates & crew schedule.</div>';
 
   const rowsHtml = (quotation.items || []).map((item: any, idx: number) => `
     <tr style="border-bottom: 1px solid #f1f5f9;">
@@ -824,6 +864,9 @@ export function printQuotationDocument({
             </tr>
           </table>
 
+          ${scheduleHtml}
+          ${packageHtml}
+
           <!-- Items Table -->
           <table class="items-table">
             <thead>
@@ -846,10 +889,8 @@ export function printQuotationDocument({
             <tr>
               <td style="vertical-align: top; width: 50%; padding-right: 20px;">
                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
-                  <div style="font-weight: 800; font-size: 11px; color: #334155; text-transform: uppercase;">Payment Terms</div>
-                  <div style="font-size: 11px; color: #64748b; margin-top: 4px; line-height: 1.5;">
-                    50% advance payment required upon quote approval to reserve dates & crew schedule.
-                  </div>
+                  <div style="font-weight: 800; font-size: 11px; color: #334155; text-transform: uppercase; margin-bottom: 4px;">Payment Schedule</div>
+                  ${paymentPlanHtml}
                 </div>
               </td>
 

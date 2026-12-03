@@ -2,50 +2,27 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
-  Sparkles,
   Calendar,
-  Bell,
-  Layers,
-  Plus,
+  Users,
   Package,
-  Camera,
-  Printer,
   HelpCircle,
-  MessageSquare,
   FileText,
   Briefcase,
-  Users,
-  UserCheck,
   Receipt,
-  DollarSign,
+  Film,
+  UserCheck,
+  Shield,
+  Warehouse,
+  Wallet,
   BarChart3,
-  TrendingUp,
   Settings,
-  Sliders,
-  LogOut,
   ChevronDown,
-  ChevronRight,
   ChevronLeft,
+  ChevronRight,
+  LogOut,
   X,
-  ShieldCheck,
-  Send,
-  CheckCircle2,
-  Clock,
-  Filter,
-  Eye,
-  CreditCard,
-  Download,
-  Share2,
-  Lock,
-  Database,
-  Building2,
-  User,
-  List,
-  FolderTree,
-  Tag,
-  BookOpen,
-  ShoppingCart,
-  Box
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 import { ServiceCategory } from '../types';
 import defaultAppLogo from '../assets/logo.jpg';
@@ -62,6 +39,7 @@ export interface SidebarMenuProps {
   quotationsCount?: number;
   customersCount?: number;
   ordersCount?: number;
+  bookingsCount?: number;
   invoicesCount?: number;
   onSignOut?: () => void;
   userEmail?: string;
@@ -69,10 +47,24 @@ export interface SidebarMenuProps {
   setMobileMenuOpen?: (open: boolean) => void;
 }
 
+interface SidebarNavItem {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  subSection?: string;
+  badge?: string | null;
+  matchIds?: string[];
+}
+
+interface SidebarNavGroup {
+  id: string;
+  label: string;
+  items: SidebarNavItem[];
+}
+
 export default function SidebarMenu({
   activeTab,
   activeSection,
-  activeSubSection = '',
   onSelectMenu,
   onSelectSection,
   studioProfile,
@@ -81,163 +73,185 @@ export default function SidebarMenu({
   quotationsCount = 0,
   customersCount = 0,
   ordersCount = 0,
+  bookingsCount = 0,
   invoicesCount = 0,
   onSignOut,
-  userEmail,
   mobileMenuOpen = false,
   setMobileMenuOpen
 }: SidebarMenuProps) {
   const currentTab = activeTab || activeSection || 'dashboard';
   const handleSelect = onSelectMenu || onSelectSection || (() => {});
 
-  // Sidebar collapsed state (mini vs full ERP sidebar)
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  // Accordion state for expandable submenus
-  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({
-    dashboard: true,
-    service_groups: false,
-    services: false,
-    enquiry: false,
-    quotations: false,
-    customers: false,
-    orders: false,
-    invoice: false,
-    reports: false,
-    settings: false,
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    overview: true,
+    crm_catalog: true,
+    sales_production: true,
+    team_operations: true,
+    analytics_system: true,
   });
 
-  // Keep active parent menu expanded when tab changes
-  useEffect(() => {
-    if (activeTab) {
-      setExpandedMenus((prev) => ({
-        ...prev,
-        [activeTab]: true
-      }));
-    }
-  }, [activeTab]);
+  const studioName =
+    studioProfile?.businessName || studioProfile?.studioName || 'LensMaster Studio';
+  const studioLogo = studioProfile?.studioLogo || defaultAppLogo;
 
-  const toggleAccordion = (menuId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpandedMenus((prev) => ({
-      ...prev,
-      [menuId]: !prev[menuId]
-    }));
-  };
-
-  // Structured menu modules adhering strictly to reference design sequence
-  const menuStructure = [
+  const menuGroups: SidebarNavGroup[] = [
     {
-      id: 'dashboard',
-      label: 'Dashboard',
-      icon: LayoutDashboard,
-      badge: null,
-      subItems: []
-    },
-    {
-      id: 'service_groups',
-      label: 'Service Group',
-      icon: Layers,
-      badge: categories.length ? `${categories.length}` : null,
-      subItems: []
-    },
-    {
-      id: 'services',
-      label: 'Services',
-      icon: Package,
-      badge: null,
-      subItems: []
-    },
-    {
-      id: 'enquiry',
-      label: 'Enquiry',
-      icon: HelpCircle,
-      badge: inquiriesCount > 0 ? `${inquiriesCount}` : null,
-      subItems: [
-        { id: 'overview', label: 'All Inquiries / Leads', icon: HelpCircle },
-        { id: 'quotation', label: 'Quotations / Estimates', icon: FileText },
+      id: 'overview',
+      label: 'Overview',
+      items: [
+        {
+          id: 'dashboard',
+          label: 'Dashboard',
+          icon: LayoutDashboard,
+          matchIds: ['dashboard']
+        },
+        {
+          id: 'calendar',
+          label: 'Calendar',
+          icon: Calendar,
+          matchIds: ['calendar']
+        }
       ]
     },
     {
-      id: 'quotations',
-      label: 'Quotation',
-      icon: FileText,
-      badge: quotationsCount > 0 ? `${quotationsCount}` : null,
-      subItems: []
-    },
-    {
-      id: 'customers',
-      label: 'Customers',
-      icon: Users,
-      badge: customersCount > 0 ? `${customersCount}` : null,
-      subItems: [
-        { id: 'customer_list', label: 'All Customers', icon: Users },
-        { id: 'teams', label: 'Teams & Staff', icon: UserCheck },
+      id: 'crm_catalog',
+      label: 'Clients & Catalog',
+      items: [
+        {
+          id: 'customers',
+          label: 'Clients / Customers',
+          icon: Users,
+          subSection: 'customer_list',
+          badge: customersCount > 0 ? `${customersCount}` : null,
+          matchIds: ['customers']
+        },
+        {
+          id: 'services',
+          label: 'Services',
+          icon: Package,
+          matchIds: ['services', 'service_groups', 'store']
+        }
       ]
     },
     {
-      id: 'orders',
-      label: 'Orders',
-      icon: Briefcase,
-      badge: (ordersCount + invoicesCount) > 0 ? `${ordersCount + invoicesCount}` : null,
-      subItems: [
-        { id: 'order_list', label: 'All Orders', icon: Briefcase },
-        { id: 'invoices', label: 'Invoices & Billing', icon: Receipt },
-        { id: 'work_order', label: 'Work Orders', icon: FileText },
-        { id: 'team_assignment', label: 'Team Assignment', icon: Users },
-        { id: 'event_schedule', label: 'Event Schedule', icon: Calendar },
-        { id: 'delivery_status', label: 'Delivery Status', icon: CheckCircle2 },
+      id: 'sales_production',
+      label: 'Sales & Production',
+      items: [
+        {
+          id: 'enquiry',
+          label: 'Enquiry',
+          icon: HelpCircle,
+          subSection: 'overview',
+          badge: inquiriesCount > 0 ? `${inquiriesCount}` : null,
+          matchIds: ['enquiry', 'inquiries']
+        },
+        {
+          id: 'quotations',
+          label: 'Quotations',
+          icon: FileText,
+          badge: quotationsCount > 0 ? `${quotationsCount}` : null,
+          matchIds: ['quotations', 'quotation']
+        },
+        {
+          id: 'bookings',
+          label: 'Bookings / Orders',
+          icon: Briefcase,
+          badge: bookingsCount > 0 ? `${bookingsCount}` : ordersCount > 0 ? `${ordersCount}` : null,
+          matchIds: ['bookings', 'orders']
+        },
+        {
+          id: 'invoices',
+          label: 'Invoice',
+          icon: Receipt,
+          badge: invoicesCount > 0 ? `${invoicesCount}` : null,
+          matchIds: ['invoices', 'invoice']
+        },
+        {
+          id: 'work_orders',
+          label: 'Post Production',
+          icon: Film,
+          badge: ordersCount > 0 ? `${ordersCount}` : null,
+          matchIds: ['work_orders']
+        }
       ]
     },
     {
-      id: 'inventory_expenses',
-      label: 'Inventory & Expense',
-      icon: Package,
-      badge: null,
-      subItems: [
-        { id: 'inventory_tab', label: 'Inventory / Stock', icon: Package },
-        { id: 'expenses_tab', label: 'Expense & Bills', icon: DollarSign },
+      id: 'team_operations',
+      label: 'Team & Operations',
+      items: [
+        {
+          id: 'employees',
+          label: 'Employees',
+          icon: UserCheck,
+          matchIds: ['employees', 'employee_management']
+        },
+        {
+          id: 'teams',
+          label: 'Teams',
+          icon: Shield,
+          matchIds: ['teams']
+        },
+        {
+          id: 'inventory',
+          label: 'Inventory',
+          icon: Warehouse,
+          subSection: 'inventory_tab',
+          matchIds: ['inventory', 'inventory_expenses']
+        },
+        {
+          id: 'expenses',
+          label: 'Expense',
+          icon: Wallet,
+          subSection: 'expenses_tab',
+          matchIds: ['expenses', 'expense']
+        }
       ]
     },
     {
-      id: 'reports',
-      label: 'Report',
-      icon: BarChart3,
-      badge: null,
-      subItems: [
-        { id: 'profit_service', label: 'Profit Per Service (overall profit)', icon: TrendingUp },
-        { id: 'sales', label: 'Sale Report - (day/week/month/year)', icon: DollarSign },
-        { id: 'profit_loss', label: 'Profit Report - (day/week/month/year)', icon: BarChart3 },
-        { id: 'daily', label: 'Paid Report', icon: Clock },
-        { id: 'customer', label: 'Pending Report', icon: FileText },
+      id: 'analytics_system',
+      label: 'Analytics & System',
+      items: [
+        {
+          id: 'reports',
+          label: 'Reports',
+          icon: BarChart3,
+          subSection: 'daily',
+          matchIds: ['reports']
+        },
+        {
+          id: 'settings',
+          label: 'Settings',
+          icon: Settings,
+          matchIds: ['settings']
+        }
       ]
-    },
-    {
-      id: 'settings',
-      label: 'Setting',
-      icon: Settings,
-      badge: null,
-      subItems: []
-    },
-    {
-      id: 'logout',
-      label: 'Logout',
-      icon: LogOut,
-      badge: null,
-      subItems: []
     }
   ];
 
-  const handleParentMenuClick = (mainTab: string, subSection?: string) => {
-    if (mainTab === 'logout') {
-      if (onSignOut) onSignOut();
-      return;
+  // Auto-expand the group containing the active tab
+  useEffect(() => {
+    const matchedGroup = menuGroups.find((g) =>
+      g.items.some((item) => item.id === currentTab || item.matchIds?.includes(currentTab))
+    );
+    if (matchedGroup) {
+      setOpenGroups((prev) => ({
+        ...prev,
+        [matchedGroup.id]: true
+      }));
     }
-    setExpandedMenus((prev) => ({
+  }, [currentTab]);
+
+  const toggleGroup = (groupId: string) => {
+    setOpenGroups((prev) => ({
       ...prev,
-      [mainTab]: !prev[mainTab]
+      [groupId]: !prev[groupId]
     }));
-    handleSelect(mainTab, subSection || '');
+  };
+
+  const handleItemClick = (item: SidebarNavItem) => {
+    handleSelect(item.id, item.subSection || '');
     if (setMobileMenuOpen) {
       setMobileMenuOpen(false);
     }
@@ -245,173 +259,215 @@ export default function SidebarMenu({
 
   return (
     <>
-      {/* Overlay for mobile drawer */}
+      {/* Mobile Backdrop */}
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen && setMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm md:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs md:hidden transition-opacity"
         />
       )}
 
-      {/* Main ERP Sidebar Container */}
+      {/* Light Modern SaaS Sidebar */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 bg-[#120d31] border-r border-[#1e164d]
-          flex flex-col justify-between shrink-0 transition-all duration-300 ease-in-out md:static
-          ${isCollapsed ? 'w-16' : 'w-60'}
+          fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200/90
+          flex flex-col justify-between shrink-0 transition-all duration-200 ease-out md:sticky md:top-0 md:h-screen
+          ${isCollapsed ? 'w-[74px]' : 'w-[264px]'}
           ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-          shadow-2xl md:shadow-none font-sans
+          shadow-xl md:shadow-none
         `}
       >
-        {/* Upper Menu Area */}
-        <div className="flex flex-col overflow-hidden">
-          {/* MENU Label Header */}
-          <div className="flex items-center justify-between px-5 py-3 border-b border-[#1e164d] bg-[#100c2a] shrink-0">
-            <span className="text-[11px] font-bold tracking-widest text-[#8c94b2] uppercase">
-              MENU
-            </span>
-            <div className="flex items-center gap-1">
+        {/* Top Studio Brand Header */}
+        <div className="flex flex-col min-h-0 flex-1">
+          <div className={`h-16 px-3.5 border-b border-slate-200/80 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} gap-2 shrink-0`}>
+            <button
+              type="button"
+              onClick={() => handleSelect('dashboard', '')}
+              className={`flex items-center gap-2.5 min-w-0 text-left focus:outline-none ${isCollapsed ? 'justify-center' : ''}`}
+              title={studioName}
+            >
+              <div className="h-9 w-9 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 flex items-center justify-center">
+                <img
+                  src={studioLogo}
+                  alt={studioName}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = defaultAppLogo;
+                  }}
+                />
+              </div>
+              {!isCollapsed && (
+                <div className="min-w-0 leading-tight">
+                  <p className="text-sm font-bold text-slate-900 truncate font-display tracking-tight">
+                    {studioName}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-500 truncate">
+                    Studio Management
+                  </p>
+                </div>
+              )}
+            </button>
+
+            <div className="flex items-center gap-1 shrink-0">
               <button
+                type="button"
                 onClick={() => setMobileMenuOpen && setMobileMenuOpen(false)}
-                className="md:hidden text-slate-400 hover:text-white p-1 rounded hover:bg-white/10 transition"
+                className="md:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+                aria-label="Close Menu"
               >
                 <X className="h-4 w-4" />
               </button>
-              <button
-                onClick={() => setIsCollapsed(!isCollapsed)}
-                className="hidden md:flex text-[#8c94b2] hover:text-white p-1 rounded hover:bg-white/10 transition"
-                title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-              >
-                {isCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
-              </button>
+              {!isCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setIsCollapsed(true)}
+                  className="hidden md:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                  title="Collapse Sidebar"
+                  aria-label="Collapse Sidebar"
+                >
+                  <PanelLeftClose className="h-4 w-4" />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Navigation Items List */}
-          <nav className="flex-1 overflow-y-auto overflow-x-hidden p-2.5 space-y-1 custom-scrollbar max-h-[calc(100vh-100px)]">
-            {menuStructure.map((moduleItem) => {
-              const Icon = moduleItem.icon;
-              const isParentActive = 
-                currentTab === moduleItem.id ||
-                (moduleItem.id === 'orders' && (currentTab === 'orders' || currentTab === 'invoice' || currentTab === 'invoices' || currentTab === 'work_orders')) ||
-                (moduleItem.id === 'inventory_expenses' && (currentTab === 'inventory' || currentTab === 'expenses' || currentTab === 'expense' || currentTab === 'inventory_expenses')) ||
-                (moduleItem.id === 'customers' && (currentTab === 'customers' || currentTab === 'teams'));
-              const isExpanded = expandedMenus[moduleItem.id];
+          {/* Expand button when collapsed */}
+          {isCollapsed && (
+            <div className="hidden md:flex justify-center pt-2.5 pb-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(false)}
+                className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition"
+                title="Expand Sidebar"
+                aria-label="Expand Sidebar"
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Collapsible Menu Groups */}
+          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-3 custom-scrollbar">
+            {menuGroups.map((group) => {
+              const isOpen = openGroups[group.id] !== false;
 
               return (
-                <div key={moduleItem.id} className="select-none">
-                  {/* Main Parent Module Item */}
-                  <div
-                    onClick={() => {
-                      if (isCollapsed) {
-                        setIsCollapsed(false);
-                      }
-                      handleParentMenuClick(moduleItem.id, moduleItem.subItems[0]?.id);
-                    }}
-                    className={`
-                      group flex items-center justify-between px-3 py-2.5 rounded-md cursor-pointer
-                      transition-all duration-150 text-xs font-medium
-                      ${
-                        isParentActive
-                          ? 'bg-[#241a54] text-white shadow-xs font-semibold'
-                          : 'text-[#8c94b2] hover:bg-white/5 hover:text-white'
-                      }
-                    `}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Icon
-                        className={`h-4 w-4 shrink-0 transition-colors ${
-                          isParentActive ? 'text-white' : 'text-[#8c94b2] group-hover:text-white'
+                <div key={group.id} className="space-y-1">
+                  {/* Collapsible Group Header */}
+                  {!isCollapsed ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group.id)}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-slate-400 hover:text-slate-600 transition-colors rounded-md"
+                    >
+                      <span className="truncate">{group.label}</span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                          isOpen ? 'rotate-0' : '-rotate-90'
                         }`}
                       />
-                      {!isCollapsed && (
-                        <span className="truncate tracking-wide">{moduleItem.label}</span>
-                      )}
-                    </div>
-
-                    {!isCollapsed && (
-                      <div className="flex items-center gap-1 shrink-0">
-                        {moduleItem.badge && (
-                          <span
-                            className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                              isParentActive
-                                ? 'bg-white/20 text-white'
-                                : 'bg-[#1e164d] text-blue-300'
-                            }`}
-                          >
-                            {moduleItem.badge}
-                          </span>
-                        )}
-                        {moduleItem.subItems.length > 0 && (
-                          <ChevronRight
-                            className={`h-3 w-3 text-[#8c94b2] transition-transform duration-200 ${
-                              isExpanded ? 'rotate-90 text-white' : ''
-                            }`}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Submenu Accordion */}
-                  {!isCollapsed && moduleItem.subItems.length > 0 && (
-                    <AnimatePresence initial={false}>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.15, ease: 'easeInOut' }}
-                          className="overflow-hidden"
-                        >
-                          <div className="pl-5 pr-1 py-1 space-y-0.5 my-0.5 border-l border-[#241a54] ml-3">
-                            {moduleItem.subItems.map((sub) => {
-                              const isSubActive =
-                                isParentActive &&
-                                (activeSubSection === sub.id ||
-                                  (!activeSubSection && sub.id === moduleItem.subItems[0].id));
-
-                              return (
-                                <button
-                                  key={sub.id}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSelect(moduleItem.id, sub.id);
-                                    if (window.innerWidth < 768) {
-                                      setMobileMenuOpen?.(false);
-                                    }
-                                  }}
-                                  className={`
-                                    w-full flex items-center justify-between px-2.5 py-1.5 rounded text-[11px] font-normal
-                                    transition-all duration-150 group/sub text-left
-                                    ${
-                                      isSubActive
-                                        ? 'bg-[#241a54] text-white font-semibold'
-                                        : 'text-[#8c94b2] hover:bg-white/5 hover:text-white'
-                                    }
-                                  `}
-                                >
-                                  <span className="truncate">{sub.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                    </button>
+                  ) : (
+                    <div className="h-px bg-slate-100 mx-2 my-1.5" />
                   )}
+
+                  {/* Group Items */}
+                  <AnimatePresence initial={false}>
+                    {(isOpen || isCollapsed) && (
+                      <motion.div
+                        initial={isCollapsed ? false : { height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.15 }}
+                        className="space-y-0.5 overflow-hidden"
+                      >
+                        {group.items.map((item) => {
+                          const Icon = item.icon;
+                          const isActive =
+                            currentTab === item.id ||
+                            (item.matchIds ? item.matchIds.includes(currentTab) : false);
+
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handleItemClick(item)}
+                              title={isCollapsed ? item.label : undefined}
+                              className={`
+                                w-full group flex items-center ${isCollapsed ? 'justify-center px-2' : 'justify-between px-3'} py-2 rounded-xl
+                                text-[13px] transition-all duration-150 whitespace-nowrap
+                                ${
+                                  isActive
+                                    ? 'bg-blue-50 text-blue-700 font-semibold'
+                                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                                }
+                              `}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <Icon
+                                  className={`h-[17px] w-[17px] shrink-0 transition-colors ${
+                                    isActive
+                                      ? 'text-blue-600'
+                                      : 'text-slate-400 group-hover:text-slate-600'
+                                  }`}
+                                />
+                                {!isCollapsed && (
+                                  <span className="truncate">{item.label}</span>
+                                )}
+                              </div>
+
+                              {!isCollapsed && item.badge && (
+                                <span
+                                  className={`text-[11px] font-mono tabular-nums ml-2 shrink-0 ${
+                                    isActive ? 'text-blue-600 font-semibold' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {item.badge}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}
           </nav>
         </div>
 
-        {/* Footer info in sidebar */}
-        {!isCollapsed && (
-          <div className="p-3 border-t border-[#1e164d] text-center text-[10px] text-[#8c94b2]/60">
-            Dazz Photography System
-          </div>
-        )}
+        {/* Bottom Collapse / Logout Footer */}
+        <div className="p-3 border-t border-slate-200/80 space-y-1 shrink-0 bg-slate-50/50">
+          <button
+            type="button"
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className={`hidden md:flex w-full items-center ${isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-2xs transition`}
+            title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+          >
+            {isCollapsed ? (
+              <ChevronRight className="h-4 w-4 text-slate-500" />
+            ) : (
+              <>
+                <ChevronLeft className="h-4 w-4 text-slate-400" />
+                <span>Collapse Sidebar</span>
+              </>
+            )}
+          </button>
+
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              title={isCollapsed ? 'Logout' : undefined}
+              className={`w-full flex items-center ${isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition`}
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              {!isCollapsed && <span>Logout</span>}
+            </button>
+          )}
+        </div>
       </aside>
     </>
   );

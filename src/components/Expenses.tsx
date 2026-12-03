@@ -61,9 +61,10 @@ interface ExpensesProps {
   expenses: Expense[];
   inventory?: any[];
   studioProfile?: any;
+  openCreateTrigger?: number;
 }
 
-export default function Expenses({ expenses = [], studioProfile }: ExpensesProps) {
+export default function Expenses({ expenses = [], studioProfile, openCreateTrigger }: ExpensesProps) {
   const { showSuccess, showError } = useToast();
 
   // View state: 'list' | 'add' | 'edit' | 'print'
@@ -125,6 +126,12 @@ export default function Expenses({ expenses = [], studioProfile }: ExpensesProps
       return sum;
     }, 0);
   }, [expenses, todayStr]);
+
+  React.useEffect(() => {
+    if (openCreateTrigger && openCreateTrigger > 0) {
+      handleOpenAddForm();
+    }
+  }, [openCreateTrigger]);
 
   // Open Add Form
   const handleOpenAddForm = async () => {

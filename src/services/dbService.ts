@@ -1548,12 +1548,57 @@ export const dbQuotations = {
     const colRef = collection(db, 'studios', studioId, 'quotations');
     const newDocRef = doc(colRef);
     const now = new Date().toISOString();
-    const quoNum = quotation.quotationNumber || `QUO-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    let quoNum = quotation.quotationNumber;
+    if (!quoNum) {
+      try {
+        const snap = await getDocs(colRef);
+        let maxNum = 1000;
+        const existingNumbers = new Set<string>();
+        snap.forEach((d) => {
+          if (d.id === '_init') return;
+          const numStr = (d.data() as Quotation).quotationNumber;
+          if (numStr) {
+            existingNumbers.add(numStr);
+            const match = numStr.match(/QUO-(\d+)/i);
+            if (match) {
+              const n = parseInt(match[1], 10);
+              if (!isNaN(n) && n > maxNum && n < 999999) {
+                maxNum = n;
+              }
+            }
+          }
+        });
+        let candidate = `QUO-${maxNum + 1}`;
+        let offset = 2;
+        while (existingNumbers.has(candidate)) {
+          candidate = `QUO-${maxNum + offset}`;
+          offset++;
+        }
+        quoNum = candidate;
+      } catch {
+        quoNum = `QUO-${Date.now().toString().slice(-6)}`;
+      }
+    }
+
+    const initialHistory: StatusHistoryItem[] =
+      quotation.history && quotation.history.length > 0
+        ? quotation.history
+        : [
+            {
+              id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              toStatus: quotation.status || 'draft',
+              timestamp: now,
+              updatedBy: quotation.updatedBy || 'Studio Admin',
+              notes: 'Quotation created',
+            },
+          ];
 
     const fullQuotation: Quotation = {
       ...quotation,
       id: newDocRef.id,
       quotationNumber: quoNum,
+      history: initialHistory,
       createdAt: now,
       updatedAt: now,
     };
@@ -2023,13 +2068,25 @@ export async function convertQuotationToBooking(
     batch.set(paymentDocRef, cleanUndefined(paymentData));
   }
 
-  // 7. Update Quotation Status
+  // 7. Update Quotation Status + Append Status History
   const quoDocRef = doc(db, 'studios', studioId, 'quotations', quotation.id);
-  batch.update(quoDocRef, {
+  const updatedHistory: StatusHistoryItem[] = [
+    ...(quotation.history || []),
+    {
+      id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      fromStatus: quotation.status,
+      toStatus: 'converted_to_booking',
+      timestamp: now,
+      updatedBy: 'Studio Admin',
+      notes: `Converted to Booking #${bookingId.slice(0, 6).toUpperCase()} & Invoice #${invoiceNum}`,
+    },
+  ];
+  batch.update(quoDocRef, cleanUndefined({
     status: 'converted_to_booking',
     convertedBookingId: bookingId,
+    history: updatedHistory,
     updatedAt: now,
-  });
+  }));
 
   // 8. Update Inquiry Status if linked
   if (quotation.inquiryId) {

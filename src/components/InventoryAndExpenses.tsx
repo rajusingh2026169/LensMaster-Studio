@@ -23,6 +23,7 @@ interface InventoryAndExpensesProps {
   studioProfile?: any;
   initialSubTab?: 'inventory' | 'expenses';
   activeSubSection?: string;
+  openExpenseCreateTrigger?: number;
 }
 
 export default function InventoryAndExpenses({
@@ -30,7 +31,8 @@ export default function InventoryAndExpenses({
   expenses = [],
   studioProfile,
   initialSubTab = 'inventory',
-  activeSubSection
+  activeSubSection,
+  openExpenseCreateTrigger
 }: InventoryAndExpensesProps) {
   // Determine active sub-tab from initial prop or activeSubSection
   const [activeTab, setActiveTab] = useState<'inventory' | 'expenses'>(() => {
@@ -40,14 +42,16 @@ export default function InventoryAndExpenses({
     return 'inventory';
   });
 
-  // Sync if activeSubSection changes externally (e.g. from sidebar menu click)
+  // Sync if activeSubSection or initialSubTab changes externally (e.g. from sidebar menu click)
   useEffect(() => {
     if (activeSubSection === 'expenses_tab' || activeSubSection === 'expenses') {
       setActiveTab('expenses');
     } else if (activeSubSection === 'inventory_tab' || activeSubSection === 'inventory') {
       setActiveTab('inventory');
+    } else if (initialSubTab) {
+      setActiveTab(initialSubTab);
     }
-  }, [activeSubSection]);
+  }, [activeSubSection, initialSubTab]);
 
   // Overall Statistics for the Unified Top Bar
   const stats = useMemo(() => {
@@ -215,6 +219,7 @@ export default function InventoryAndExpenses({
               expenses={expenses}
               inventory={inventory}
               studioProfile={studioProfile}
+              openCreateTrigger={openExpenseCreateTrigger}
             />
           </motion.div>
         )}
