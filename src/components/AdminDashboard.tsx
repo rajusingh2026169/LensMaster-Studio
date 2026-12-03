@@ -1298,7 +1298,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       onChange={(e) => setNewStudio({...newStudio, plan: e.target.value})}
                       className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2.5 py-2 text-xs text-white"
                     >
-                      <option value="Free Trial">Free Trial (30 Days)</option>
+                      <option value="Free Trial">Free Trial (15 Days)</option>
                       <option value="Basic Monthly">Basic Monthly</option>
                       <option value="Premium Annual">Premium Annual</option>
                       <option value="Enterprise Tier">Enterprise Tier</option>
