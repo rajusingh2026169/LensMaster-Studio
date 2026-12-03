@@ -17,7 +17,6 @@ import {
   Shield,
   ChevronRight,
   AlertTriangle,
-  Crown,
   MapPin,
   CheckCircle2,
   Briefcase,
@@ -93,53 +92,8 @@ export default function Dashboard({
   const displayStudioName =
     studioProfile?.businessName || studioProfile?.studioName || studioName || 'Studio';
   const studioAddress = studioProfile?.address || '';
-  const currentPlan = studioProfile?.plan || 'Free Trial';
-  const isPremiumPlan =
-    Boolean(studioProfile?.isPremium) ||
-    currentPlan.toLowerCase().includes('premium') ||
-    currentPlan.toLowerCase().includes('enterprise');
-
-  const subscriptionValidityLabel = useMemo(() => {
-    const expiryIso = studioProfile?.subscriptionExpiryDate;
-    if (expiryIso) {
-      const exp = new Date(expiryIso);
-      if (!Number.isNaN(exp.getTime())) {
-        const diffDays = Math.ceil((exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-        if (diffDays <= 0) {
-          return `Expired on ${exp.toLocaleDateString()}`;
-        }
-        return `Valid till ${exp.toLocaleDateString()} (${diffDays}d left)`;
-      }
-    }
-    if (currentPlan.toLowerCase().includes('trial') && studioProfile?.createdAt) {
-      const created = new Date(studioProfile.createdAt);
-      if (!Number.isNaN(created.getTime())) {
-        const trialEnd = new Date(created.getTime() + 15 * 24 * 60 * 60 * 1000);
-        const diffDays = Math.max(0, Math.ceil((trialEnd.getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
-        return diffDays > 0
-          ? `15-day trial · ${diffDays}d left`
-          : `Trial ended ${trialEnd.toLocaleDateString()}`;
-      }
-    }
-    return '';
-  }, [studioProfile?.subscriptionExpiryDate, studioProfile?.createdAt, currentPlan]);
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-
-  // Subscription usage limits based on plan tier
-  const planLimits = useMemo(() => {
-    const lower = currentPlan.toLowerCase();
-    if (lower.includes('enterprise')) {
-      return { clients: 5000, bookings: 2500, label: 'Unlimited capacity' };
-    }
-    if (lower.includes('premium')) {
-      return { clients: 2000, bookings: 1000, label: 'High-volume studio tier' };
-    }
-    if (lower.includes('basic')) {
-      return { clients: 500, bookings: 150, label: '500 clients · 150 bookings/mo' };
-    }
-    return { clients: 50, bookings: 25, label: '50 clients · 25 bookings/mo' };
-  }, [currentPlan]);
 
   // Real KPI Calculations from Firebase Data
   const kpis = useMemo(() => {
@@ -647,102 +601,29 @@ export default function Dashboard({
     }
   ];
 
-  const clientUsagePct = Math.min(100, Math.round((kpis.totalClients / planLimits.clients) * 100));
-  const bookingUsagePct = Math.min(100, Math.round((bookings.length / planLimits.bookings) * 100));
-
   return (
     <div className="space-y-6" id="dashboard-tab">
-      {/* 1. WELCOME & SUBSCRIPTION PLAN BANNER */}
+      {/* 1. WELCOME BANNER */}
       <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          {/* Welcome Message & Studio Info */}
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span className="font-semibold text-blue-600">LensMaster Workspace</span>
-              {studioAddress && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 truncate max-w-md">
-                    <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    {studioAddress}
-                  </span>
-                </>
-              )}
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-display">
-              Welcome back, {displayStudioName}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Here is your live studio performance, upcoming shoots, client billing, and inventory status.
-            </p>
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <span className="font-semibold text-blue-600">LensMaster Workspace</span>
+            {studioAddress && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 truncate max-w-md">
+                  <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  {studioAddress}
+                </span>
+              </>
+            )}
           </div>
-
-          {/* Subscription Plan Card & Usage */}
-          <div className="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-4 sm:min-w-[360px] lg:max-w-[440px] flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isPremiumPlan ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'
-                  }`}
-                >
-                  <Crown className="h-4.5 w-4.5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-900 truncate">{currentPlan}</span>
-                    <span className="text-[11px] font-medium text-emerald-700">
-                      {studioProfile?.subscriptionStatus === 'expired' ? 'Expired' : 'Active'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {subscriptionValidityLabel ? `${planLimits.label} · ${subscriptionValidityLabel}` : planLimits.label}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onOpenSubscription}
-                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition whitespace-nowrap shrink-0 shadow-xs"
-              >
-                {isPremiumPlan ? 'Manage Subscription' : 'Purchase Subscription'}
-              </button>
-            </div>
-
-            {/* Real Usage Progress */}
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/70">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium">Clients</span>
-                  <span className="font-semibold text-slate-800 tabular-nums">
-                    {kpis.totalClients} / {planLimits.clients}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-600 rounded-full transition-all"
-                    style={{ width: `${clientUsagePct}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium">Bookings</span>
-                  <span className="font-semibold text-slate-800 tabular-nums">
-                    {bookings.length} / {planLimits.bookings}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-500 rounded-full transition-all"
-                    style={{ width: `${bookingUsagePct}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-display">
+            Welcome back, {displayStudioName}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Here is your live studio performance, upcoming shoots, client billing, and inventory status.
+          </p>
         </div>
       </section>
 
