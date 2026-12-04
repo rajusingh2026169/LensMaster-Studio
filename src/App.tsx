@@ -1177,6 +1177,7 @@ export default function App() {
                     invoices={invoices}
                     expenses={expenses}
                     inventory={inventory}
+                    payments={payments}
                     inquiries={inquiries}
                     quotations={quotations}
                     teams={teams}
@@ -1311,6 +1312,10 @@ export default function App() {
                   customers={customers}
                   employees={employees}
                   teams={teams}
+                  payments={payments}
+                  studioProfile={effectiveStudioProfile}
+                  studioSettings={studioSettings}
+                  currentUserLabel={user.displayName || user.email || 'Studio Admin'}
                   preselectedCustomer={preselectedCustomer}
                   clearPreselectedCustomer={() => setPreselectedCustomer(null)}
                   openCreateTrigger={quickBookingTrigger}
@@ -1327,6 +1332,8 @@ export default function App() {
                   teams={teams}
                   employees={employees}
                   invoices={invoices}
+                  payments={payments}
+                  currentUserLabel={user.displayName || user.email || 'Studio Admin'}
                   preselectedBooking={preselectedBooking}
                   clearPreselectedBooking={() => setPreselectedBooking(null)}
                   studioProfile={effectiveStudioProfile}
@@ -1399,9 +1406,12 @@ export default function App() {
                   bookings={bookings}
                   customers={customers}
                   employees={employees}
+                  payments={payments}
                   inventory={inventory}
                   activeSubSection={activeSubSection}
                   studioName={effectiveStudioProfile?.businessName || effectiveStudioProfile?.studioName}
+                  studioProfile={effectiveStudioProfile}
+                  studioSettings={studioSettings}
                 />
               )}
 

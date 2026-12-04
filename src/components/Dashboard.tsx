@@ -43,8 +43,15 @@ import {
   Employee,
   Inquiry,
   Quotation,
-  StudioService
+  StudioService,
+  PaymentRecord
 } from '../types';
+import {
+  computeBookingPaymentSummary,
+  formatInrAmount,
+  formatPaymentMethodLabel,
+  getReceiptDisplayNumber,
+} from '../utils/paymentUtils';
 
 interface DashboardProps {
   customers: Customer[];
@@ -52,6 +59,7 @@ interface DashboardProps {
   invoices: Invoice[];
   expenses: Expense[];
   inventory: InventoryItem[];
+  payments?: PaymentRecord[];
   inquiries?: Inquiry[];
   quotations?: Quotation[];
   teams?: Team[];
@@ -73,6 +81,7 @@ export default function Dashboard({
   invoices = [],
   expenses = [],
   inventory = [],
+  payments = [],
   inquiries = [],
   quotations = [],
   teams = [],
@@ -110,36 +119,69 @@ export default function Dashboard({
       (b) => b.bookingDate === todayStr && b.status !== 'cancelled'
     ).length;
 
-    // Avoid double-counting revenue or pending dues across bookings and linked invoices
-    const invoicedBookingIds = new Set(invoices.map((i) => i.bookingId).filter(Boolean));
+    // Avoid double-counting revenue or pending dues across bookings, linked invoices, and payment records
+    const activeInvoices = invoices.filter((inv) => inv.paymentStatus !== 'cancelled');
+    const invoicedBookingIds = new Set(activeInvoices.map((i) => i.bookingId).filter(Boolean) as string[]);
 
-    const invoicePaid = invoices
-      .filter((inv) => inv.paymentStatus !== 'cancelled')
+    const linkedInvoicePaidByBooking = new Map<string, number>();
+    const linkedInvoiceTotalByBooking = new Map<string, number>();
+    activeInvoices.forEach((inv) => {
+      if (inv.bookingId) {
+        linkedInvoicePaidByBooking.set(
+          inv.bookingId,
+          (linkedInvoicePaidByBooking.get(inv.bookingId) || 0) + (Number(inv.paidAmount) || 0)
+        );
+        linkedInvoiceTotalByBooking.set(
+          inv.bookingId,
+          (linkedInvoiceTotalByBooking.get(inv.bookingId) || 0) + (Number(inv.grandTotal) || 0)
+        );
+      }
+    });
+
+    const standaloneInvoicePaid = activeInvoices
+      .filter((inv) => !inv.bookingId)
       .reduce((sum, inv) => sum + (Number(inv.paidAmount) || 0), 0);
 
-    const uninvoicedBookingPaid = bookings
-      .filter((b) => b.status !== 'cancelled' && !invoicedBookingIds.has(b.id))
-      .reduce((sum, b) => sum + (Number(b.advancePaid) || 0), 0);
-
-    const totalRevenue = invoicePaid + uninvoicedBookingPaid;
-
-    const invoiceDue = invoices
-      .filter((inv) => inv.paymentStatus !== 'paid' && inv.paymentStatus !== 'cancelled')
+    const standaloneInvoiceDue = activeInvoices
+      .filter((inv) => !inv.bookingId && inv.paymentStatus !== 'paid')
       .reduce(
         (sum, inv) =>
           sum + Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.paidAmount) || 0)),
         0
       );
 
-    const uninvoicedBookingDue = bookings
-      .filter((b) => b.status !== 'cancelled' && !invoicedBookingIds.has(b.id))
-      .reduce(
-        (sum, b) =>
-          sum + Math.max(0, (Number(b.totalAmount) || 0) - (Number(b.advancePaid) || 0)),
-        0
-      );
+    let bookingsPaidTotal = 0;
+    let bookingsDueTotal = 0;
+    const processedBookingIds = new Set<string>();
 
-    const pendingPayments = invoiceDue + uninvoicedBookingDue;
+    bookings
+      .filter((b) => b.status !== 'cancelled')
+      .forEach((b) => {
+        processedBookingIds.add(b.id);
+        const summary = computeBookingPaymentSummary(b, payments);
+        if (invoicedBookingIds.has(b.id)) {
+          const invPaid = linkedInvoicePaidByBooking.get(b.id) || 0;
+          const invTotal = linkedInvoiceTotalByBooking.get(b.id) || 0;
+          const effectivePaid = Math.max(invPaid, summary.paidAmount);
+          const effectiveTotal = Math.max(invTotal, summary.totalAmount);
+          bookingsPaidTotal += effectivePaid;
+          bookingsDueTotal += Math.max(0, effectiveTotal - effectivePaid);
+        } else {
+          bookingsPaidTotal += summary.paidAmount;
+          bookingsDueTotal += summary.remainingBalance;
+        }
+      });
+
+    // Include invoices linked to deleted/cancelled booking IDs not in active bookings
+    const orphanedLinkedPaid = activeInvoices
+      .filter((inv) => inv.bookingId && !processedBookingIds.has(inv.bookingId))
+      .reduce((sum, inv) => sum + (Number(inv.paidAmount) || 0), 0);
+    const orphanedLinkedDue = activeInvoices
+      .filter((inv) => inv.bookingId && !processedBookingIds.has(inv.bookingId) && inv.paymentStatus !== 'paid')
+      .reduce((sum, inv) => sum + Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.paidAmount) || 0)), 0);
+
+    const totalRevenue = standaloneInvoicePaid + bookingsPaidTotal + orphanedLinkedPaid;
+    const pendingPayments = standaloneInvoiceDue + bookingsDueTotal + orphanedLinkedDue;
 
     const now = new Date();
     const currentYear = now.getFullYear();
@@ -165,7 +207,7 @@ export default function Dashboard({
       pendingPayments,
       monthlyExpenses
     };
-  }, [customers, inquiries, quotations, bookings, invoices, expenses, todayStr]);
+  }, [customers, inquiries, quotations, bookings, invoices, payments, expenses, todayStr]);
 
   // Global search results inside Dashboard search bar
   const searchResults = useMemo(() => {
@@ -400,7 +442,23 @@ export default function Dashboard({
       timestamp: string;
       type: string;
       targetTab: string;
+      subSection?: string;
     }> = [];
+
+    payments
+      .filter((p) => p.status !== 'refund' && (Number(p.amount) || 0) > 0)
+      .slice(0, 6)
+      .forEach((p) => {
+        feed.push({
+          id: `act-p-${p.id}`,
+          title: `Payment ${getReceiptDisplayNumber(p)} · ${p.customerName}`,
+          detail: `${formatInrAmount(p.amount)} via ${formatPaymentMethodLabel(p.paymentMethod)}`,
+          timestamp: p.createdAt || p.paymentDate,
+          type: 'Payment',
+          targetTab: 'reports',
+          subSection: 'payment_collection',
+        });
+      });
 
     bookings.slice(0, 6).forEach((b) => {
       feed.push({
@@ -472,7 +530,7 @@ export default function Dashboard({
       .filter((f) => Boolean(f.timestamp))
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
       .slice(0, 6);
-  }, [bookings, invoices, quotations, inquiries, expenses, customers]);
+  }, [bookings, invoices, payments, quotations, inquiries, expenses, customers]);
 
   const formatShortDate = (iso?: string) => {
     if (!iso) return '—';
@@ -1036,7 +1094,7 @@ export default function Dashboard({
               {recentActivities.map((act) => (
                 <div
                   key={act.id}
-                  onClick={() => setActiveTab(act.targetTab)}
+                  onClick={() => setActiveTab(act.targetTab, act.subSection)}
                   className="py-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition"
                 >
                   <div className="min-w-0">

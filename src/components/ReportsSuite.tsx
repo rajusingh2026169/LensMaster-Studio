@@ -18,9 +18,24 @@ import {
   Briefcase,
   PieChart,
   ShieldCheck,
-  Box
+  Box,
+  IndianRupee,
+  Eye,
+  RotateCcw,
+  Receipt
 } from 'lucide-react';
-import { Booking, Invoice, Expense, Customer, Employee, WorkOrder, InventoryItem } from '../types';
+import { Booking, Invoice, Expense, Customer, Employee, WorkOrder, InventoryItem, PaymentRecord } from '../types';
+import {
+  computeBookingPaymentSummary,
+  formatInrAmount,
+  formatPaymentMethodLabel,
+  getBookingOrderNumber,
+  getReceiptDisplayNumber,
+  PAYMENT_METHOD_OPTIONS,
+} from '../utils/paymentUtils';
+import { printPaymentReceiptDocument } from '../utils/printPdfUtils';
+import PaymentReceiptModal from './PaymentReceiptModal';
+import { useToast } from './Toast';
 
 interface ReportsSuiteProps {
   bookings: Booking[];
@@ -28,10 +43,13 @@ interface ReportsSuiteProps {
   expenses: Expense[];
   customers: Customer[];
   employees: Employee[];
+  payments?: PaymentRecord[];
   orders?: WorkOrder[];
   inventory?: InventoryItem[];
   activeSubSection?: string;
   studioName?: string;
+  studioProfile?: any;
+  studioSettings?: any;
 }
 
 export default function ReportsSuite({
@@ -40,13 +58,25 @@ export default function ReportsSuite({
   expenses = [],
   customers = [],
   employees = [],
+  payments = [],
   orders = [],
   inventory = [],
   activeSubSection = 'daily',
-  studioName = 'Studio'
+  studioName = 'Studio',
+  studioProfile,
+  studioSettings,
 }: ReportsSuiteProps) {
+  const { showError } = useToast();
   const [activeReport, setActiveReport] = useState<string>(activeSubSection || 'daily');
   const [dateFilter, setDateFilter] = useState<'today' | 'this_month' | 'last_month' | 'year' | 'all'>('this_month');
+
+  // Payment Collection Report Filters
+  const [payDateFrom, setPayDateFrom] = useState('');
+  const [payDateTo, setPayDateTo] = useState('');
+  const [payCustomerId, setPayCustomerId] = useState('all');
+  const [payBookingId, setPayBookingId] = useState('all');
+  const [payMethod, setPayMethod] = useState('all');
+  const [receiptTarget, setReceiptTarget] = useState<{ payment: PaymentRecord; autoDownload?: boolean } | null>(null);
 
   // Update active report if parent prop changes
   React.useEffect(() => {
@@ -55,18 +85,96 @@ export default function ReportsSuite({
     }
   }, [activeSubSection]);
 
-  // Real data calculations
-  const totalRevenue = useMemo(() => {
-    return invoices.reduce((sum, inv) => sum + (inv.grandTotal || 0), 0);
-  }, [invoices]);
+  // Real data calculations (accurately combines invoices + uninvoiced bookings without double-counting)
+  const financialTotals = useMemo(() => {
+    const activeInvoices = invoices.filter((inv) => inv.paymentStatus !== 'cancelled');
+    const invoicedBookingIds = new Set(activeInvoices.map((i) => i.bookingId).filter(Boolean) as string[]);
 
-  const totalReceived = useMemo(() => {
-    return invoices.reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
-  }, [invoices]);
+    const linkedInvPaid = new Map<string, number>();
+    const linkedInvTotal = new Map<string, number>();
+    activeInvoices.forEach((inv) => {
+      if (inv.bookingId) {
+        linkedInvPaid.set(inv.bookingId, (linkedInvPaid.get(inv.bookingId) || 0) + (Number(inv.paidAmount) || 0));
+        linkedInvTotal.set(inv.bookingId, (linkedInvTotal.get(inv.bookingId) || 0) + (Number(inv.grandTotal) || 0));
+      }
+    });
 
-  const totalDue = useMemo(() => {
-    return invoices.reduce((sum, inv) => sum + ((inv.grandTotal || 0) - (inv.paidAmount || 0)), 0);
-  }, [invoices]);
+    let rev = activeInvoices
+      .filter((inv) => !inv.bookingId)
+      .reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0);
+    let rec = activeInvoices
+      .filter((inv) => !inv.bookingId)
+      .reduce((sum, inv) => sum + (Number(inv.paidAmount) || 0), 0);
+    let due = activeInvoices
+      .filter((inv) => !inv.bookingId)
+      .reduce((sum, inv) => sum + Math.max(0, (Number(inv.grandTotal) || 0) - (Number(inv.paidAmount) || 0)), 0);
+
+    const processedBookings = new Set<string>();
+    bookings
+      .filter((b) => b.status !== 'cancelled')
+      .forEach((b) => {
+        processedBookings.add(b.id);
+        const summary = computeBookingPaymentSummary(b, payments);
+        if (invoicedBookingIds.has(b.id)) {
+          const effectiveTotal = Math.max(linkedInvTotal.get(b.id) || 0, summary.totalAmount);
+          const effectivePaid = Math.max(linkedInvPaid.get(b.id) || 0, summary.paidAmount);
+          rev += effectiveTotal;
+          rec += effectivePaid;
+          due += Math.max(0, effectiveTotal - effectivePaid);
+        } else {
+          rev += summary.totalAmount;
+          rec += summary.paidAmount;
+          due += summary.remainingBalance;
+        }
+      });
+
+    activeInvoices
+      .filter((inv) => inv.bookingId && !processedBookings.has(inv.bookingId))
+      .forEach((inv) => {
+        const gt = Number(inv.grandTotal) || 0;
+        const pa = Number(inv.paidAmount) || 0;
+        rev += gt;
+        rec += pa;
+        due += Math.max(0, gt - pa);
+      });
+
+    return { totalRevenue: rev, totalReceived: rec, totalDue: due };
+  }, [invoices, bookings, payments]);
+
+  const { totalRevenue, totalReceived, totalDue } = financialTotals;
+
+  // Filtered Payment Collection Report Records
+  const validPayments = useMemo(() => {
+    return payments
+      .filter((p) => p.status !== 'refund' && (Number(p.amount) || 0) > 0)
+      .sort((a, b) => {
+        const dc = (b.paymentDate || '').localeCompare(a.paymentDate || '');
+        if (dc !== 0) return dc;
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
+  }, [payments]);
+
+  const filteredPayments = useMemo(() => {
+    return validPayments.filter((p) => {
+      const pDate = (p.paymentDate || p.createdAt || '').slice(0, 10);
+      if (payDateFrom && pDate < payDateFrom) return false;
+      if (payDateTo && pDate > payDateTo) return false;
+      if (payCustomerId !== 'all' && p.customerId !== payCustomerId) return false;
+      if (payBookingId !== 'all' && p.bookingId !== payBookingId) return false;
+      if (payMethod !== 'all' && (p.paymentMethod || '').toLowerCase() !== payMethod) return false;
+      return true;
+    });
+  }, [validPayments, payDateFrom, payDateTo, payCustomerId, payBookingId, payMethod]);
+
+  const paymentReportMetrics = useMemo(() => {
+    const collected = filteredPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const count = filteredPayments.length;
+    const avg = count > 0 ? collected / count : 0;
+    const outstandingAllBookings = bookings
+      .filter((b) => b.status !== 'cancelled')
+      .reduce((sum, b) => sum + computeBookingPaymentSummary(b, payments).remainingBalance, 0);
+    return { collected, count, avg, outstandingAllBookings };
+  }, [filteredPayments, bookings, payments]);
 
   const totalExpenses = useMemo(() => {
     return expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
@@ -97,6 +205,7 @@ export default function ReportsSuite({
   const reportTabs = [
     { id: 'daily', label: 'Daily Report', icon: Clock },
     { id: 'monthly', label: 'Monthly Report', icon: Calendar },
+    { id: 'payment_collection', label: 'Payment Collection', icon: IndianRupee },
     { id: 'sales', label: 'Sales Report', icon: TrendingUp },
     { id: 'expense', label: 'Expense Report', icon: DollarSign },
     { id: 'profit_loss', label: 'Profit & Loss', icon: BarChart3 },
@@ -110,25 +219,79 @@ export default function ReportsSuite({
     window.print();
   };
 
+  const escapeCsvCell = (val: unknown) => {
+    const str = String(val ?? '');
+    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
   const handleExportCSV = () => {
-    const rows = invoices.map(inv => [
-      inv.invoiceNumber,
-      inv.invoiceDate,
-      inv.customerName,
-      inv.grandTotal,
-      inv.paidAmount,
-      inv.grandTotal - inv.paidAmount,
-      inv.paymentStatus
-    ]);
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + ["Invoice Number,Date,Customer,Total,Paid,Due,Status", ...rows.map(r => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `${studioName}_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+    let csvLines: string[];
+    let fileSuffix = 'Report';
+
+    if (activeReport === 'payment_collection') {
+      fileSuffix = 'Payment_Collection_Report';
+      const header = [
+        'Receipt Number',
+        'Payment Date',
+        'Customer Name',
+        'Customer Phone',
+        'Booking / Order No',
+        'Payment Method',
+        'Transaction ID / UTR',
+        'Collected By',
+        'Amount (INR)',
+        'Remaining Balance (INR)',
+        'Notes',
+      ].join(',');
+      const rows = filteredPayments.map((p) => {
+        const linkedBooking = bookings.find((b) => b.id === p.bookingId);
+        const orderNo = p.bookingNumber || (linkedBooking ? getBookingOrderNumber(linkedBooking) : p.bookingId || '');
+        return [
+          getReceiptDisplayNumber(p),
+          p.paymentDate || '',
+          p.customerName || '',
+          p.customerPhone || '',
+          orderNo,
+          formatPaymentMethodLabel(p.paymentMethod),
+          p.transactionRef || '',
+          p.collectedBy || '',
+          Number(p.amount) || 0,
+          p.remainingBalance !== undefined ? Number(p.remainingBalance) : '',
+          p.notes || '',
+        ]
+          .map(escapeCsvCell)
+          .join(',');
+      });
+      csvLines = [header, ...rows];
+    } else {
+      const rows = invoices.map((inv) =>
+        [
+          inv.invoiceNumber,
+          inv.invoiceDate,
+          inv.customerName,
+          inv.grandTotal,
+          inv.paidAmount,
+          inv.grandTotal - inv.paidAmount,
+          inv.paymentStatus,
+        ]
+          .map(escapeCsvCell)
+          .join(',')
+      );
+      csvLines = ['Invoice Number,Date,Customer,Total,Paid,Due,Status', ...rows];
+    }
+
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `${studioName}_${fileSuffix}_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -748,6 +911,291 @@ export default function ReportsSuite({
             </div>
           </div>
         </div>
+      )}
+
+      {/* PAYMENT COLLECTION REPORT */}
+      {activeReport === 'payment_collection' && (
+        <div className="space-y-4">
+          {/* Filters */}
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Filter className="h-4 w-4 text-blue-600" />
+                <h2 className="text-sm font-black text-slate-900">Payment Collection Filters</h2>
+              </div>
+              {(payDateFrom || payDateTo || payCustomerId !== 'all' || payBookingId !== 'all' || payMethod !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPayDateFrom('');
+                    setPayDateTo('');
+                    setPayCustomerId('all');
+                    setPayBookingId('all');
+                    setPayMethod('all');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset Filters
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Date From
+                </label>
+                <input
+                  type="date"
+                  value={payDateFrom}
+                  onChange={(e) => setPayDateFrom(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Date To
+                </label>
+                <input
+                  type="date"
+                  value={payDateTo}
+                  onChange={(e) => setPayDateTo(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Customer
+                </label>
+                <select
+                  value={payCustomerId}
+                  onChange={(e) => setPayCustomerId(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="all">All Customers</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.phone})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Booking / Order
+                </label>
+                <select
+                  value={payBookingId}
+                  onChange={(e) => setPayBookingId(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="all">All Orders</option>
+                  {bookings.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      #{getBookingOrderNumber(b)} · {b.subType || b.customerName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Payment Method
+                </label>
+                <select
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="all">All Methods</option>
+                  {PAYMENT_METHOD_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Filtered Summary KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Filtered Collected</p>
+              <p className="text-xl font-black text-emerald-700 mt-1">
+                {formatInrAmount(paymentReportMetrics.collected)}
+              </p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Transactions</p>
+              <p className="text-xl font-black text-slate-900 mt-1">{paymentReportMetrics.count}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Outstanding (Orders)</p>
+              <p className="text-xl font-black text-rose-600 mt-1">
+                {formatInrAmount(paymentReportMetrics.outstandingAllBookings)}
+              </p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Average Receipt</p>
+              <p className="text-xl font-black text-blue-700 mt-1">
+                {formatInrAmount(paymentReportMetrics.avg)}
+              </p>
+            </div>
+          </div>
+
+          {/* Payment Collection Table */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Receipt className="h-4 w-4 text-emerald-600" />
+                <h3 className="text-sm font-black text-slate-900">
+                  Recorded Payment Transactions ({filteredPayments.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCSV}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase">
+                  <tr>
+                    <th className="p-3">Receipt No</th>
+                    <th className="p-3">Date</th>
+                    <th className="p-3">Customer</th>
+                    <th className="p-3">Order / Booking</th>
+                    <th className="p-3">Method</th>
+                    <th className="p-3">Transaction ID / UTR</th>
+                    <th className="p-3">Collected By</th>
+                    <th className="p-3 text-right">Amount</th>
+                    <th className="p-3 text-right">Balance After</th>
+                    <th className="p-3 text-center">Receipt</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredPayments.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="p-8 text-center text-slate-400 font-medium">
+                        No payment transactions match the selected filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPayments.map((p) => {
+                      const linkedBooking = bookings.find((b) => b.id === p.bookingId);
+                      const linkedCustomer = customers.find((c) => c.id === p.customerId);
+                      const orderNo =
+                        p.bookingNumber ||
+                        (linkedBooking ? getBookingOrderNumber(linkedBooking) : p.bookingId ? p.bookingId.slice(0, 8) : '—');
+                      return (
+                        <tr key={p.id} className="hover:bg-slate-50/80 transition">
+                          <td className="p-3 font-mono font-bold text-blue-700 whitespace-nowrap">
+                            {getReceiptDisplayNumber(p)}
+                          </td>
+                          <td className="p-3 text-slate-600 font-medium whitespace-nowrap">
+                            {p.paymentDate || (p.createdAt || '').slice(0, 10) || '—'}
+                          </td>
+                          <td className="p-3 font-semibold text-slate-900">
+                            {p.customerName}
+                            {(p.customerPhone || linkedCustomer?.phone) && (
+                              <span className="block text-[10px] text-slate-400 font-normal">
+                                {p.customerPhone || linkedCustomer?.phone}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <span className="font-mono text-[11px] font-bold text-slate-700">#{orderNo}</span>
+                            {(p.serviceTitle || linkedBooking?.subType) && (
+                              <span className="block text-[10px] text-slate-500 truncate max-w-[160px]">
+                                {p.serviceTitle || linkedBooking?.subType}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold uppercase whitespace-nowrap">
+                              {formatPaymentMethodLabel(p.paymentMethod)}
+                            </span>
+                          </td>
+                          <td className="p-3 font-mono text-[11px] text-slate-600">
+                            {p.transactionRef || '—'}
+                          </td>
+                          <td className="p-3 text-slate-600 font-medium whitespace-nowrap">
+                            {p.collectedBy || 'Studio Admin'}
+                          </td>
+                          <td className="p-3 text-right font-black text-emerald-700 whitespace-nowrap">
+                            {formatInrAmount(p.amount)}
+                          </td>
+                          <td className="p-3 text-right font-bold text-slate-700 whitespace-nowrap">
+                            {p.remainingBalance !== undefined ? formatInrAmount(p.remainingBalance) : '—'}
+                          </td>
+                          <td className="p-3">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setReceiptTarget({ payment: p })}
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                                title="View Receipt"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  try {
+                                    printPaymentReceiptDocument({
+                                      payment: p,
+                                      booking: linkedBooking,
+                                      customer: linkedCustomer,
+                                      studioProfile,
+                                      studioSettings,
+                                    });
+                                  } catch {
+                                    showError('Unable to open print preview.');
+                                  }
+                                }}
+                                className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition"
+                                title="Print Receipt"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setReceiptTarget({ payment: p, autoDownload: true })}
+                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition"
+                                title="Download PDF Receipt"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PAYMENT RECEIPT PREVIEW / PDF MODAL */}
+      {receiptTarget && (
+        <PaymentReceiptModal
+          payment={receiptTarget.payment}
+          booking={bookings.find((b) => b.id === receiptTarget.payment.bookingId)}
+          customer={customers.find((c) => c.id === receiptTarget.payment.customerId)}
+          studioProfile={studioProfile}
+          studioSettings={studioSettings}
+          autoDownloadPdf={receiptTarget.autoDownload}
+          onClose={() => setReceiptTarget(null)}
+        />
       )}
     </div>
   );

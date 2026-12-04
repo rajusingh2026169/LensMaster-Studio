@@ -1283,6 +1283,278 @@ export function printInvoiceDocument({
   printDirectRootHtml(sheetHtml, pageStyleCss, `${data.invoiceTitle}-${data.invoiceNumber}`);
 }
 
+export interface PrintPaymentReceiptParams {
+  payment: {
+    id: string;
+    receiptNumber?: string;
+    bookingId: string;
+    bookingNumber?: string;
+    serviceTitle?: string;
+    customerName: string;
+    customerPhone?: string;
+    amount: number;
+    previousBalance?: number;
+    remainingBalance?: number;
+    orderTotalAmount?: number;
+    paymentMethod?: string;
+    transactionRef?: string;
+    paymentDate?: string;
+    notes?: string;
+    collectedBy?: string;
+    paymentType?: string;
+  };
+  booking?: any;
+  customer?: any;
+  studioProfile?: any;
+  studioSettings?: any;
+}
+
+export function printPaymentReceiptDocument({
+  payment,
+  booking,
+  customer,
+  studioProfile,
+  studioSettings,
+}: PrintPaymentReceiptParams): void {
+  const studioName =
+    studioSettings?.businessName ||
+    studioProfile?.businessName ||
+    studioSettings?.studioName ||
+    studioProfile?.studioName ||
+    'Studio';
+  const studioLogo =
+    studioSettings?.studioLogo ||
+    studioProfile?.studioLogo ||
+    studioSettings?.logoUrl ||
+    studioProfile?.logoUrl ||
+    '';
+  const studioAddress = studioSettings?.address || studioProfile?.address || '';
+  const studioMobile =
+    studioSettings?.mobileNumber ||
+    studioProfile?.mobileNumber ||
+    studioSettings?.phone ||
+    studioProfile?.phone ||
+    '';
+  const studioEmail = studioSettings?.email || studioProfile?.email || '';
+  const gstin = studioSettings?.gstNumber || studioProfile?.gstNumber || '';
+  const signatureImage = studioSettings?.signatureImage || studioSettings?.signatureUrl || '';
+  const authorizedSignatory =
+    studioSettings?.authorizedSignatory ||
+    studioSettings?.ownerName ||
+    studioProfile?.ownerName ||
+    'Authorized Signatory';
+  const thankYouMessage =
+    studioSettings?.invoiceFooter ||
+    studioProfile?.invoiceFooter ||
+    `Thank you for your payment! We appreciate your trust in ${studioName}.`;
+
+  const receiptNo =
+    payment.receiptNumber ||
+    `RCP-${(payment.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+  const bookingNo =
+    payment.bookingNumber ||
+    booking?.bookingNumber ||
+    `ORD-${(payment.bookingId || booking?.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+  const serviceTitle =
+    payment.serviceTitle ||
+    booking?.subType ||
+    booking?.requirements?.eventType ||
+    'Studio Order';
+  const customerPhone = payment.customerPhone || customer?.phone || booking?.customerPhone || '';
+  const customerEmail = customer?.email || '';
+  const customerAddress = [customer?.address, customer?.city, customer?.state, customer?.pincode]
+    .filter(Boolean)
+    .join(', ');
+
+  const amountReceived = Number(payment.amount) || 0;
+  const orderTotal = Number(payment.orderTotalAmount ?? booking?.totalAmount ?? 0) || 0;
+  const remainingBalance =
+    typeof payment.remainingBalance === 'number'
+      ? Math.max(0, payment.remainingBalance)
+      : Math.max(0, Number(booking?.balanceDue ?? 0));
+  const previousBalance =
+    typeof payment.previousBalance === 'number'
+      ? Math.max(0, payment.previousBalance)
+      : Math.max(amountReceived, remainingBalance + amountReceived);
+
+  const methodRaw = (payment.paymentMethod || 'cash').toLowerCase();
+  const methodLabel =
+    methodRaw === 'upi'
+      ? 'UPI'
+      : methodRaw === 'bank_transfer'
+      ? 'Bank Transfer'
+      : methodRaw === 'card'
+      ? 'Card'
+      : methodRaw === 'other'
+      ? 'Other'
+      : 'Cash';
+
+  const sheetHtml = `
+    <div style="width: 100%; max-width: 720px; margin: 0 auto; background: #ffffff; color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 12px; line-height: 1.5; border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
+      <div style="padding: 20px 24px; border-bottom: 2px solid #0f172a; background: #f8fafc;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="vertical-align: top; width: 62%;">
+              <table style="width: auto; border-collapse: collapse;">
+                <tr>
+                  <td style="vertical-align: top; padding-right: 12px;">
+                    ${
+                      studioLogo
+                        ? `<img src="${escapeHtml(studioLogo)}" alt="Logo" style="height: 52px; width: 52px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1;" />`
+                        : `<div style="height: 52px; width: 52px; border-radius: 8px; background: #0f172a; color: #ffffff; font-weight: 800; font-size: 20px; text-align: center; line-height: 52px;">${escapeHtml(studioName.charAt(0).toUpperCase())}</div>`
+                    }
+                  </td>
+                  <td style="vertical-align: top;">
+                    <h1 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a; text-transform: uppercase;">${escapeHtml(studioName)}</h1>
+                    ${studioAddress ? `<div style="font-size: 10.5px; color: #475569; margin-top: 2px;">${escapeHtml(studioAddress)}</div>` : ''}
+                    ${
+                      studioMobile || studioEmail
+                        ? `<div style="font-size: 10.5px; color: #475569; margin-top: 2px;">${studioMobile ? `Ph: <strong>${escapeHtml(studioMobile)}</strong>` : ''}${studioMobile && studioEmail ? ' | ' : ''}${studioEmail ? `Email: ${escapeHtml(studioEmail)}` : ''}</div>`
+                        : ''
+                    }
+                    ${gstin ? `<div style="font-size: 10px; font-weight: 700; color: #334155; margin-top: 2px;">GSTIN: ${escapeHtml(gstin)}</div>` : ''}
+                  </td>
+                </tr>
+              </table>
+            </td>
+            <td style="vertical-align: top; text-align: right; width: 38%;">
+              <div style="font-size: 17px; font-weight: 900; color: #059669; letter-spacing: 0.6px;">PAYMENT RECEIPT</div>
+              <div style="margin-top: 4px; font-size: 11px; color: #475569;">
+                <div>Receipt No: <strong style="color: #0f172a; font-family: ui-monospace, monospace;">${escapeHtml(receiptNo)}</strong></div>
+                <div>Date: <strong style="color: #0f172a;">${escapeHtml(payment.paymentDate || '')}</strong></div>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="padding: 20px 24px;">
+        <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;">
+          <tr>
+            <td style="width: 52%; padding: 12px 14px; vertical-align: top; border-right: 1px solid #e2e8f0;">
+              <div style="font-size: 9.5px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Received From (Customer)</div>
+              <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 3px;">${escapeHtml(payment.customerName)}</div>
+              ${customerPhone ? `<div style="font-size: 11px; color: #334155; margin-top: 2px;">Mobile: <strong>${escapeHtml(customerPhone)}</strong></div>` : ''}
+              ${customerEmail ? `<div style="font-size: 11px; color: #334155;">Email: ${escapeHtml(customerEmail)}</div>` : ''}
+              ${customerAddress ? `<div style="font-size: 10.5px; color: #475569; margin-top: 2px;">${escapeHtml(customerAddress)}</div>` : ''}
+            </td>
+            <td style="width: 48%; padding: 12px 14px; vertical-align: top;">
+              <div style="font-size: 9.5px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">Order &amp; Payment Info</div>
+              <table style="width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 11px;">
+                <tr>
+                  <td style="padding: 2px 0; color: #64748b;">Booking / Order No:</td>
+                  <td style="padding: 2px 0; text-align: right; font-weight: 800; font-family: ui-monospace, monospace; color: #0f172a;">${escapeHtml(bookingNo)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 2px 0; color: #64748b;">Service:</td>
+                  <td style="padding: 2px 0; text-align: right; font-weight: 600; color: #0f172a;">${escapeHtml(serviceTitle)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 2px 0; color: #64748b;">Payment Method:</td>
+                  <td style="padding: 2px 0; text-align: right; font-weight: 700; color: #0f172a;">${escapeHtml(methodLabel)}</td>
+                </tr>
+                ${
+                  payment.transactionRef
+                    ? `<tr>
+                        <td style="padding: 2px 0; color: #64748b;">Transaction / UTR:</td>
+                        <td style="padding: 2px 0; text-align: right; font-weight: 700; font-family: ui-monospace, monospace; color: #0f172a;">${escapeHtml(payment.transactionRef)}</td>
+                      </tr>`
+                    : ''
+                }
+                ${
+                  payment.collectedBy
+                    ? `<tr>
+                        <td style="padding: 2px 0; color: #64748b;">Collected By:</td>
+                        <td style="padding: 2px 0; text-align: right; font-weight: 600; color: #334155;">${escapeHtml(payment.collectedBy)}</td>
+                      </tr>`
+                    : ''
+                }
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        <table style="width: 100%; border-collapse: collapse; margin-top: 16px; border: 1px solid #cbd5e1;">
+          <thead>
+            <tr style="background: #0f172a; color: #ffffff;">
+              <th style="padding: 9px 12px; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;">Payment Summary</th>
+              <th style="padding: 9px 12px; text-align: right; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;">Amount (INR)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              orderTotal > 0
+                ? `<tr style="border-bottom: 1px solid #e2e8f0;">
+                    <td style="padding: 9px 12px; color: #475569;">Total Order Amount</td>
+                    <td style="padding: 9px 12px; text-align: right; font-weight: 600; font-family: ui-monospace, monospace;">${formatInr(orderTotal)}</td>
+                  </tr>`
+                : ''
+            }
+            <tr style="border-bottom: 1px solid #e2e8f0;">
+              <td style="padding: 9px 12px; color: #475569;">Previous Balance</td>
+              <td style="padding: 9px 12px; text-align: right; font-weight: 700; font-family: ui-monospace, monospace;">${formatInr(previousBalance)}</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #bbf7d0; background: #ecfdf5;">
+              <td style="padding: 11px 12px; font-weight: 800; font-size: 13px; color: #065f46;">Amount Received (${escapeHtml(methodLabel)})</td>
+              <td style="padding: 11px 12px; text-align: right; font-weight: 900; font-size: 15px; color: #047857; font-family: ui-monospace, monospace;">${formatInr(amountReceived)}</td>
+            </tr>
+            <tr style="background: #f8fafc;">
+              <td style="padding: 10px 12px; font-weight: 800; color: ${remainingBalance > 0 ? '#be123c' : '#047857'};">Remaining Balance</td>
+              <td style="padding: 10px 12px; text-align: right; font-weight: 900; font-size: 13px; color: ${remainingBalance > 0 ? '#be123c' : '#047857'}; font-family: ui-monospace, monospace;">${formatInr(remainingBalance)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        ${
+          payment.notes
+            ? `<div style="margin-top: 12px; padding: 9px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 11px; color: #334155;">
+                <strong>Notes:</strong> ${escapeHtml(payment.notes)}
+              </div>`
+            : ''
+        }
+
+        <table style="width: 100%; border-collapse: collapse; margin-top: 22px; padding-top: 12px;">
+          <tr>
+            <td style="width: 58%; vertical-align: bottom; padding-right: 16px;">
+              <div style="font-size: 11px; font-weight: 600; color: #0f172a;">${escapeHtml(thankYouMessage)}</div>
+              <div style="font-size: 9.5px; color: #64748b; margin-top: 3px;">This is a computer-generated payment receipt.</div>
+            </td>
+            <td style="width: 42%; text-align: center; vertical-align: bottom;">
+              <div style="height: 36px; display: flex; align-items: flex-end; justify-content: center;">
+                ${
+                  signatureImage
+                    ? `<img src="${escapeHtml(signatureImage)}" alt="Signature" style="max-height: 34px; max-width: 100%; object-fit: contain;" />`
+                    : `<span style="font-style: italic; font-weight: 700; color: #334155; font-size: 11px;">${escapeHtml(authorizedSignatory)}</span>`
+                }
+              </div>
+              <div style="border-top: 1px solid #94a3b8; padding-top: 4px;">
+                <div style="font-size: 9.5px; font-weight: 800; color: #0f172a; text-transform: uppercase;">Authorized Signatory</div>
+                <div style="font-size: 8.5px; color: #64748b;">For ${escapeHtml(studioName)}</div>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const pageStyleCss = `
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 12mm;
+      }
+      #lensmaster-print-root * {
+        box-sizing: border-box;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+  `;
+
+  printDirectRootHtml(sheetHtml, pageStyleCss, `Receipt-${receiptNo}`);
+}
+
 export interface PrintQuotationParams {
   quotation: any;
   studioProfile?: any;

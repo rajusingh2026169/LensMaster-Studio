@@ -23,7 +23,9 @@ import {
   Send,
   Sliders,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  IndianRupee,
+  History
 } from 'lucide-react';
 import { 
   Customer, 
@@ -33,17 +35,31 @@ import {
   Employee, 
   Team, 
   CustomerRequirements, 
-  TeamAssignment 
+  TeamAssignment,
+  PaymentRecord
 } from '../types';
-import { dbBookings, dbAssignments } from '../services/dbService';
+import { dbBookings, dbAssignments, dbPayments } from '../services/dbService';
 import { useToast } from './Toast';
 import OrderTrackingModal from './OrderTrackingModal';
+import PaymentCollectionModal from './PaymentCollectionModal';
+import {
+  computeBookingPaymentSummary,
+  formatInrAmount,
+  generateReceiptNumber,
+  getBookingOrderNumber,
+  getPaymentStatusMeta,
+  roundCurrency,
+} from '../utils/paymentUtils';
 
 interface BookingsProps {
   bookings: Booking[];
   customers: Customer[];
   employees?: Employee[];
   teams?: Team[];
+  payments?: PaymentRecord[];
+  studioProfile?: any;
+  studioSettings?: any;
+  currentUserLabel?: string;
   preselectedCustomer: Customer | null;
   clearPreselectedCustomer: () => void;
   openCreateTrigger?: number;
@@ -68,6 +84,10 @@ export default function Bookings({
   customers,
   employees = [],
   teams = [],
+  payments = [],
+  studioProfile,
+  studioSettings,
+  currentUserLabel,
   preselectedCustomer,
   clearPreselectedCustomer,
   openCreateTrigger,
@@ -80,8 +100,9 @@ export default function Bookings({
   const [isModalOpen, setIsModalOpen] = useState(preselectedCustomer !== null || Boolean(openCreateTrigger && openCreateTrigger > 0));
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
 
-  // Tracking Modal Target
+  // Tracking & Payment Modal Targets
   const [trackingBooking, setTrackingBooking] = useState<Booking | null>(null);
+  const [paymentModalTarget, setPaymentModalTarget] = useState<{ booking: Booking; tab: 'collect' | 'history' } | null>(null);
 
   // Modal Tab
   const [modalTab, setModalTab] = useState<'basic' | 'requirements' | 'assignment'>('basic');
@@ -131,9 +152,19 @@ export default function Bookings({
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Existing recorded transactions for the booking being edited (prevents overwriting payment history)
+  const editingBookingPayments = useMemo(() => {
+    if (!editingBooking) return [];
+    return payments.filter(
+      (p) => p.bookingId === editingBooking.id && p.status !== 'refund' && (Number(p.amount) || 0) > 0
+    );
+  }, [editingBooking, payments]);
+
+  const hasRecordedPaymentsOnEdit = editingBookingPayments.length > 0;
+
   // Balance due calculation helper
   const balanceDue = useMemo(() => {
-    return Math.max(0, totalAmount - advancePaid);
+    return Math.max(0, roundCurrency(totalAmount) - roundCurrency(advancePaid));
   }, [totalAmount, advancePaid]);
 
   // DOUBLE BOOKING PREVENTION DETECTOR
@@ -410,8 +441,28 @@ export default function Bookings({
 
     try {
       let savedBookingId = '';
+      const cleanTotal = Math.max(0, roundCurrency(totalAmount));
+      const cleanAdvanceInput = Math.max(0, roundCurrency(advancePaid));
+      const studioIdVal = studioProfile?.id || studioProfile?.uid || studioProfile?.studioId;
+
       if (editingBooking) {
         savedBookingId = editingBooking.id;
+        const existingSummary = computeBookingPaymentSummary(editingBooking, editingBookingPayments);
+        // Preserve payment history: if recorded transactions exist, do not allow arbitrary edit overwrite
+        const effectivePaid = hasRecordedPaymentsOnEdit
+          ? existingSummary.paidAmount
+          : Math.min(cleanAdvanceInput, cleanTotal > 0 ? cleanTotal : cleanAdvanceInput);
+        const recalculatedBalance = Math.max(0, roundCurrency(cleanTotal - effectivePaid));
+        const recalculatedSummary = computeBookingPaymentSummary(
+          {
+            ...editingBooking,
+            totalAmount: cleanTotal,
+            advancePaid: effectivePaid,
+            balanceDue: recalculatedBalance,
+          },
+          editingBookingPayments
+        );
+
         await dbBookings.update(editingBooking.id, {
           customerId,
           customerName: customer.name,
@@ -422,16 +473,31 @@ export default function Bookings({
           bookingDate,
           deliveryDate,
           status,
-          totalAmount,
-          advancePaid,
-          balanceDue,
+          totalAmount: cleanTotal,
+          advancePaid: effectivePaid,
+          balanceDue: recalculatedBalance,
+          paymentStatus: recalculatedSummary.status,
           notes: notes.trim() || '',
           requirements: requirementsObj,
           assignment: assignmentObj,
         });
         showSuccess(`Updated order "${subType.trim()}"`);
       } else {
+        if (cleanTotal > 0 && cleanAdvanceInput > cleanTotal) {
+          setErrorMsg('Advance received cannot exceed the total order amount.');
+          setIsSubmitting(false);
+          return;
+        }
+        const initialBalance = Math.max(0, roundCurrency(cleanTotal - cleanAdvanceInput));
+        const initialPaymentStatus =
+          cleanTotal > 0 && initialBalance <= 0
+            ? 'paid'
+            : cleanAdvanceInput > 0
+            ? 'advance_received'
+            : 'unpaid';
+
         savedBookingId = await dbBookings.add({
+          ...(studioIdVal ? { studioId: studioIdVal } : {}),
           customerId,
           customerName: customer.name,
           customerPhone: customer.phone,
@@ -441,13 +507,42 @@ export default function Bookings({
           bookingDate,
           deliveryDate,
           status,
-          totalAmount,
-          advancePaid,
-          balanceDue,
+          totalAmount: cleanTotal,
+          advancePaid: cleanAdvanceInput,
+          balanceDue: initialBalance,
+          paymentStatus: initialPaymentStatus,
           notes: notes.trim() || '',
           requirements: requirementsObj,
           assignment: assignmentObj,
         });
+
+        // Log initial advance payment as a separate transaction in Firestore
+        if (savedBookingId && cleanAdvanceInput > 0) {
+          const orderNo = getBookingOrderNumber({ id: savedBookingId });
+          const payDate = new Date().toISOString().split('T')[0];
+          const isFull = cleanTotal > 0 && initialBalance <= 0;
+          await dbPayments.add({
+            ...(studioIdVal ? { studioId: studioIdVal } : {}),
+            bookingId: savedBookingId,
+            bookingNumber: orderNo,
+            receiptNumber: generateReceiptNumber(payDate),
+            customerId,
+            customerName: customer.name,
+            customerPhone: customer.phone,
+            serviceTitle: subType.trim(),
+            amount: cleanAdvanceInput,
+            orderTotalAmount: cleanTotal,
+            previousBalance: cleanTotal,
+            remainingBalance: initialBalance,
+            paymentMethod: 'cash',
+            paymentType: isFull ? 'full' : 'advance',
+            paymentDate: payDate,
+            status: isFull ? 'fully_paid' : 'advance_received',
+            notes: 'Initial advance received at booking creation',
+            collectedBy: currentUserLabel || 'Studio Admin',
+          });
+        }
+
         showSuccess(`Created order "${subType.trim()}"`);
       }
 
@@ -592,7 +687,13 @@ export default function Bookings({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {filteredBookings.map((b) => (
+          {filteredBookings.map((b) => {
+            const bookingPayments = payments.filter((p) => p.bookingId === b.id);
+            const paySummary = computeBookingPaymentSummary(b, bookingPayments);
+            const payMeta = getPaymentStatusMeta(paySummary.status);
+            const orderNo = getBookingOrderNumber(b);
+
+            return (
             <motion.div
               layout
               key={b.id}
@@ -601,8 +702,16 @@ export default function Bookings({
               {/* Info Left */}
               <div className="space-y-2 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                    #{orderNo}
+                  </span>
+
                   <span className={`px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${getStatusBadge(b.status)}`}>
                     {b.status}
+                  </span>
+
+                  <span className={`px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${payMeta.badgeClass}`}>
+                    {payMeta.label}
                   </span>
 
                   <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
@@ -643,18 +752,46 @@ export default function Bookings({
                   <p className="text-slate-500">Delivery Date: <strong className="text-blue-600">{b.deliveryDate}</strong></p>
                 </div>
 
-                <div className="text-xs space-y-1 text-right">
-                  <p className="text-sm font-black text-slate-900">₹{b.totalAmount.toLocaleString('en-IN')}</p>
-                  <p className="text-[11px] text-emerald-600 font-bold">Paid: ₹{b.advancePaid}</p>
-                  {b.balanceDue > 0 ? (
-                    <p className="text-[11px] text-rose-600 font-bold">Due: ₹{b.balanceDue}</p>
+                <div className="text-xs space-y-1 text-right min-w-[132px]">
+                  <p className="text-sm font-black text-slate-900">{formatInrAmount(paySummary.totalAmount)}</p>
+                  <p className="text-[11px] text-emerald-600 font-bold">Paid: {formatInrAmount(paySummary.paidAmount)}</p>
+                  {paySummary.remainingBalance > 0 ? (
+                    <p className="text-[11px] text-rose-600 font-bold">Due: {formatInrAmount(paySummary.remainingBalance)}</p>
                   ) : (
                     <span className="text-[9px] font-black uppercase text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Cleared</span>
                   )}
+                  <div className="pt-0.5">
+                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${payMeta.barClass}`}
+                        style={{ width: `${paySummary.progressPercent}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {paySummary.remainingBalance > 0 && b.status !== 'cancelled' && (
+                    <button
+                      onClick={() => setPaymentModalTarget({ booking: b, tab: 'collect' })}
+                      className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl transition flex items-center gap-1 shadow-xs"
+                      title="Collect Payment"
+                    >
+                      <IndianRupee className="h-3.5 w-3.5" />
+                      Collect Payment
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => setPaymentModalTarget({ booking: b, tab: 'history' })}
+                    className="px-2.5 py-1.5 text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl transition flex items-center gap-1"
+                    title="View Payment History & Receipts"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    History ({paySummary.transactionCount})
+                  </button>
+
                   <button
                     onClick={() => setTrackingBooking(b)}
                     className="px-3 py-1.5 text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 rounded-xl transition flex items-center gap-1.5"
@@ -690,7 +827,8 @@ export default function Bookings({
                 </div>
               </div>
             </motion.div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -854,14 +992,28 @@ export default function Bookings({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Advance Received (₹)</label>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          {hasRecordedPaymentsOnEdit ? 'Total Paid (₹) — Locked' : 'Advance Received (₹)'}
+                        </label>
                         <input
                           type="number"
                           min={0}
+                          max={!hasRecordedPaymentsOnEdit && totalAmount > 0 ? totalAmount : undefined}
                           value={advancePaid}
+                          readOnly={hasRecordedPaymentsOnEdit}
+                          disabled={hasRecordedPaymentsOnEdit}
                           onChange={(e) => setAdvancePaid(Number(e.target.value))}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
+                          className={`w-full px-3 py-2 border rounded-xl text-xs font-medium focus:outline-none ${
+                            hasRecordedPaymentsOnEdit
+                              ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
+                              : 'bg-slate-50 border-slate-200 focus:border-blue-500'
+                          }`}
                         />
+                        {hasRecordedPaymentsOnEdit && (
+                          <p className="text-[10px] text-slate-500 mt-1">
+                            Payment history is preserved. Use <strong>Collect Payment</strong> to record new payments.
+                          </p>
+                        )}
                       </div>
 
                       <div>
@@ -1189,12 +1341,46 @@ export default function Bookings({
       </AnimatePresence>
 
       {/* ORDER TRACKING MODAL */}
-      {trackingBooking && (
-        <OrderTrackingModal
-          booking={trackingBooking}
-          onClose={() => setTrackingBooking(null)}
-        />
-      )}
+      {trackingBooking && (() => {
+        const liveTracked = bookings.find((item) => item.id === trackingBooking.id) || trackingBooking;
+        return (
+          <OrderTrackingModal
+            booking={liveTracked}
+            payments={payments}
+            customer={customers.find((c) => c.id === liveTracked.customerId)}
+            studioProfile={studioProfile}
+            studioSettings={studioSettings}
+            onCollectPayment={() => {
+              setTrackingBooking(null);
+              setPaymentModalTarget({ booking: liveTracked, tab: 'collect' });
+            }}
+            onViewPaymentHistory={() => {
+              setTrackingBooking(null);
+              setPaymentModalTarget({ booking: liveTracked, tab: 'history' });
+            }}
+            onClose={() => setTrackingBooking(null)}
+          />
+        );
+      })()}
+
+      {/* PAYMENT COLLECTION & RECEIPT HISTORY MODAL */}
+      {paymentModalTarget && (() => {
+        const liveBooking =
+          bookings.find((item) => item.id === paymentModalTarget.booking.id) ||
+          paymentModalTarget.booking;
+        return (
+          <PaymentCollectionModal
+            booking={liveBooking}
+            payments={payments}
+            customer={customers.find((c) => c.id === liveBooking.customerId)}
+            studioProfile={studioProfile}
+            studioSettings={studioSettings}
+            currentUserLabel={currentUserLabel}
+            initialTab={paymentModalTarget.tab}
+            onClose={() => setPaymentModalTarget(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

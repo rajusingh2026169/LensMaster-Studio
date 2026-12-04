@@ -17,7 +17,8 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../firebase';
-import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus, PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionBillingDuration } from '../types';
+import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus, PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionBillingDuration, PaymentMethod } from '../types';
+import { derivePaymentStatusAfterCollection, generateReceiptNumber, getBookingOrderNumber, roundCurrency } from '../utils/paymentUtils';
 
 /**
  * Utility function to recursively strip keys with `undefined` values from an object.
@@ -1886,6 +1887,226 @@ export const dbPayments = {
       throw error;
     }
   },
+
+  /**
+   * Atomically collects a payment against a booking/order:
+   * - Validates positive amount and prevents over-collection above remaining balance.
+   * - Guards against duplicate idempotencyKey and duplicate non-empty UTR/transactionRef within the studio.
+   * - Writes a separate PaymentRecord under studios/{studioId}/payments/{id}.
+   * - Updates booking advancePaid, balanceDue, paymentStatus, and appends a status history entry.
+   * - Syncs any linked non-cancelled invoice for the same bookingId.
+   */
+  collectBookingPayment: async (input: {
+    bookingId: string;
+    amount: number;
+    paymentDate: string;
+    paymentMethod: PaymentMethod;
+    transactionRef?: string;
+    notes?: string;
+    collectedBy?: string;
+    idempotencyKey?: string;
+  }): Promise<PaymentRecord> => {
+    const studioId = getStudioIdOrThrow();
+    const collectedAmount = roundCurrency(input.amount);
+    if (!Number.isFinite(collectedAmount) || collectedAmount <= 0) {
+      throw new Error('Payment amount must be greater than ₹0.');
+    }
+
+    const cleanTxRef = (input.transactionRef || '').trim();
+    const cleanNotes = (input.notes || '').trim();
+    const cleanDate = (input.paymentDate || new Date().toISOString().split('T')[0]).trim();
+    const cleanIdempotencyKey = (input.idempotencyKey || '').trim();
+    const collectedByName =
+      (input.collectedBy || '').trim() ||
+      auth.currentUser?.displayName ||
+      auth.currentUser?.email ||
+      'Studio Admin';
+    const collectedByUid = auth.currentUser?.uid || '';
+
+    const paymentsColRef = collection(db, 'studios', studioId, 'payments');
+
+    // Duplicate prevention checks (idempotency key + non-empty UTR/Transaction ID)
+    try {
+      if (cleanIdempotencyKey) {
+        const dupKeySnap = await getDocs(
+          query(paymentsColRef, where('idempotencyKey', '==', cleanIdempotencyKey))
+        );
+        if (!dupKeySnap.empty) {
+          throw new Error('This payment was already recorded. Duplicate transaction blocked.');
+        }
+      }
+
+      if (cleanTxRef) {
+        const dupRefSnap = await getDocs(
+          query(paymentsColRef, where('transactionRef', '==', cleanTxRef))
+        );
+        if (!dupRefSnap.empty) {
+          const existing = dupRefSnap.docs[0].data() as PaymentRecord;
+          if (existing.status !== 'refund') {
+            throw new Error(`Transaction ID / UTR "${cleanTxRef}" is already recorded under receipt ${existing.receiptNumber || existing.id.slice(0, 6).toUpperCase()}.`);
+          }
+        }
+      }
+
+      // Count existing non-refund transactions for this booking to accurately classify Advance vs Partial
+      const existingBookingPaysSnap = await getDocs(
+        query(paymentsColRef, where('bookingId', '==', input.bookingId))
+      );
+      const existingValidPayments = existingBookingPaysSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as PaymentRecord))
+        .filter((p) => p.status !== 'refund' && (Number(p.amount) || 0) > 0);
+      const existingTxTotal = roundCurrency(
+        existingValidPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+      );
+
+      // Find linked invoices to sync inside the transaction
+      const invoicesColRef = collection(db, 'studios', studioId, 'invoices');
+      const linkedInvSnap = await getDocs(
+        query(invoicesColRef, where('bookingId', '==', input.bookingId))
+      );
+      const linkedInvoiceRefs = linkedInvSnap.docs
+        .filter((d) => (d.data() as Invoice).paymentStatus !== 'cancelled')
+        .map((d) => d.ref);
+
+      const bookingRef = doc(db, 'studios', studioId, 'bookings', input.bookingId);
+      const paymentDocRef = doc(paymentsColRef);
+      const now = new Date().toISOString();
+      const receiptNumber = generateReceiptNumber(cleanDate);
+
+      const createdRecord = await runTransaction(db, async (tx) => {
+        const bookingSnap = await tx.get(bookingRef);
+        if (!bookingSnap.exists()) {
+          throw new Error('Booking / Order record not found.');
+        }
+        const bookingData = { id: bookingSnap.id, ...bookingSnap.data() } as Booking;
+        if (bookingData.status === 'cancelled') {
+          throw new Error('Cannot collect payment for a cancelled booking.');
+        }
+
+        // Read linked invoices first (Firestore requires all reads before writes)
+        const invoiceSnaps = await Promise.all(linkedInvoiceRefs.map((ref) => tx.get(ref)));
+
+        const totalAmount = Math.max(0, roundCurrency(bookingData.totalAmount));
+        const previousPaid = Math.max(
+          Math.max(0, roundCurrency(bookingData.advancePaid)),
+          existingTxTotal
+        );
+        const previousBalance = Math.max(0, roundCurrency(totalAmount - previousPaid));
+
+        if (previousBalance <= 0) {
+          throw new Error('This order is already fully paid.');
+        }
+        if (collectedAmount > previousBalance + 0.001) {
+          throw new Error(
+            `Amount ₹${collectedAmount.toLocaleString('en-IN')} exceeds remaining balance of ₹${previousBalance.toLocaleString('en-IN')}.`
+          );
+        }
+
+        const safeCollected = Math.min(collectedAmount, previousBalance);
+        const derived = derivePaymentStatusAfterCollection({
+          totalAmount,
+          previousPaid,
+          collectedAmount: safeCollected,
+          existingTransactionCount: existingValidPayments.length,
+        });
+
+        const bookingNumber = getBookingOrderNumber(bookingData);
+        const serviceTitle =
+          bookingData.subType ||
+          bookingData.requirements?.eventType ||
+          (bookingData.jobType === 'printing_press' ? 'Printing Press Order' : 'Photography Booking');
+
+        const paymentRecord: PaymentRecord = {
+          id: paymentDocRef.id,
+          studioId,
+          receiptNumber,
+          bookingId: bookingData.id,
+          bookingNumber,
+          serviceTitle,
+          invoiceId: invoiceSnaps[0]?.exists() ? invoiceSnaps[0].id : undefined,
+          customerId: bookingData.customerId,
+          customerName: bookingData.customerName,
+          customerPhone: bookingData.customerPhone || '',
+          amount: safeCollected,
+          previousBalance,
+          remainingBalance: derived.newBalance,
+          orderTotalAmount: totalAmount,
+          paymentType: derived.paymentType,
+          status: derived.recordStatus,
+          paymentMethod: input.paymentMethod,
+          transactionRef: cleanTxRef || undefined,
+          paymentDate: cleanDate,
+          notes: cleanNotes || undefined,
+          collectedBy: collectedByName,
+          collectedByUid: collectedByUid || undefined,
+          idempotencyKey: cleanIdempotencyKey || undefined,
+          updatedBy: collectedByName,
+          createdAt: now,
+        };
+
+        const existingHistory = Array.isArray(bookingData.history) ? [...bookingData.history] : [];
+        existingHistory.push({
+          id: `pay-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          fromStatus: bookingData.paymentStatus || (previousPaid > 0 ? 'partially_paid' : 'unpaid'),
+          toStatus: derived.bookingPaymentStatus,
+          timestamp: now,
+          updatedBy: collectedByName,
+          notes: `Collected ₹${safeCollected.toLocaleString('en-IN')} via ${input.paymentMethod.toUpperCase()} (${receiptNumber})${cleanTxRef ? ` · Ref: ${cleanTxRef}` : ''}`,
+        });
+
+        tx.set(paymentDocRef, cleanUndefined(paymentRecord));
+        tx.update(
+          bookingRef,
+          cleanUndefined({
+            studioId,
+            bookingNumber,
+            advancePaid: derived.newPaid,
+            balanceDue: derived.newBalance,
+            paymentStatus: derived.bookingPaymentStatus,
+            updatedAt: now,
+            updatedBy: collectedByName,
+            history: existingHistory,
+          })
+        );
+
+        // Sync linked non-cancelled invoices so Invoices / Dashboard stay aligned
+        invoiceSnaps.forEach((invSnap) => {
+          if (!invSnap.exists()) return;
+          const invData = invSnap.data() as Invoice;
+          const invGrand = Math.max(0, roundCurrency(invData.grandTotal));
+          const updatedInvPaid = Math.min(
+            invGrand,
+            roundCurrency(Math.max(Number(invData.paidAmount) || 0, previousPaid) + safeCollected)
+          );
+          const invStatus: PaymentStatus =
+            invGrand > 0 && updatedInvPaid >= invGrand
+              ? 'paid'
+              : updatedInvPaid > 0
+              ? 'partially_paid'
+              : 'unpaid';
+
+          tx.update(
+            invSnap.ref,
+            cleanUndefined({
+              paidAmount: updatedInvPaid,
+              paymentStatus: invStatus,
+              status: invStatus,
+              paymentMethod: input.paymentMethod,
+              updatedAt: now,
+              updatedBy: collectedByName,
+            })
+          );
+        });
+
+        return paymentRecord;
+      });
+
+      return createdRecord;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `studios/${studioId}/payments`);
+      throw error;
+    }
+  },
 };
 
 /**
@@ -2054,17 +2275,30 @@ export async function convertQuotationToBooking(
   // 6. Create Payment Record if advance paid
   if (advanceAmount > 0) {
     const paymentDocRef = doc(collection(db, 'studios', studioId, 'payments'));
+    const payDate = now.split('T')[0];
+    const remainingAfterAdv = Math.max(0, roundCurrency(totalAmount - advanceAmount));
     const paymentData: PaymentRecord = {
       id: paymentDocRef.id,
+      studioId,
+      receiptNumber: generateReceiptNumber(payDate),
       bookingId,
+      bookingNumber: getBookingOrderNumber({ id: bookingId }),
+      serviceTitle: quotation.eventType || 'Booking',
       invoiceId,
       customerId,
       customerName: quotation.customerName,
+      customerPhone: quotation.customerPhone || '',
       amount: advanceAmount,
+      previousBalance: totalAmount,
+      remainingBalance: remainingAfterAdv,
+      orderTotalAmount: totalAmount,
       paymentType: advanceAmount >= totalAmount ? 'full' : 'advance',
+      status: advanceAmount >= totalAmount ? 'fully_paid' : 'advance_received',
       paymentMethod,
-      paymentDate: now.split('T')[0],
+      paymentDate: payDate,
       notes: `Advance payment upon booking quotation ${quotation.quotationNumber}`,
+      collectedBy: auth.currentUser?.displayName || auth.currentUser?.email || 'Studio Admin',
+      collectedByUid: auth.currentUser?.uid || undefined,
       createdAt: now,
     };
     batch.set(paymentDocRef, cleanUndefined(paymentData));

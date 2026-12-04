@@ -152,8 +152,12 @@ export interface OrderProgress {
   updatedAt?: string;
 }
 
+export type BookingPaymentStatus = 'unpaid' | 'advance_received' | 'partially_paid' | 'paid';
+
 export interface Booking {
   id: string;
+  studioId?: string;
+  bookingNumber?: string; // e.g. ORD-XXXXXX
   customerId: string;
   customerName: string;
   customerPhone: string;
@@ -166,6 +170,7 @@ export interface Booking {
   totalAmount: number;
   advancePaid: number;
   balanceDue: number;
+  paymentStatus?: BookingPaymentStatus;
   notes?: string;
   // Customer Requirements & Team Assignment extensions
   requirements?: CustomerRequirements;
@@ -200,7 +205,7 @@ export interface InvoiceItem {
 
 export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid' | 'draft' | 'overdue' | 'cancelled';
 export type InvoiceStatus = 'draft' | 'unpaid' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled';
-export type PaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer';
+export type PaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer' | 'other';
 
 export interface Invoice {
   id: string;
@@ -486,17 +491,28 @@ export type PaymentRecordStatus = 'advance_received' | 'partial_payment' | 'full
 
 export interface PaymentRecord {
   id: string;
+  studioId?: string;
+  receiptNumber?: string; // e.g. RCP-202612-1042
   bookingId: string;
+  bookingNumber?: string; // e.g. ORD-XXXXXX
+  serviceTitle?: string;
   invoiceId?: string;
   customerId: string;
   customerName: string;
+  customerPhone?: string;
   amount: number;
+  previousBalance?: number;
+  remainingBalance?: number;
+  orderTotalAmount?: number;
   paymentType: 'advance' | 'partial' | 'full';
   status?: PaymentRecordStatus;
   paymentMethod: PaymentMethod;
   transactionRef?: string;
   paymentDate: string; // YYYY-MM-DD
   notes?: string;
+  collectedBy?: string;
+  collectedByUid?: string;
+  idempotencyKey?: string;
   updatedBy?: string;
   history?: StatusHistoryItem[];
   createdAt: string; // ISO String

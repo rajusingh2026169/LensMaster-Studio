@@ -13,19 +13,49 @@ import {
   MapPin, 
   Calendar, 
   Sparkles,
-  Phone
+  Phone,
+  IndianRupee,
+  History,
+  Eye,
+  Download
 } from 'lucide-react';
-import { Booking, OrderProgress, ProgressStatus } from '../types';
+import { Booking, Customer, OrderProgress, PaymentRecord, ProgressStatus } from '../types';
 import { dbBookings } from '../services/dbService';
 import { useToast } from './Toast';
+import {
+  computeBookingPaymentSummary,
+  formatInrAmount,
+  formatPaymentMethodLabel,
+  getBookingOrderNumber,
+  getPaymentStatusMeta,
+  getReceiptDisplayNumber,
+} from '../utils/paymentUtils';
+import { printPaymentReceiptDocument } from '../utils/printPdfUtils';
+import PaymentReceiptModal from './PaymentReceiptModal';
 
 interface OrderTrackingModalProps {
   booking: Booking;
+  payments?: PaymentRecord[];
+  customer?: Customer;
+  studioProfile?: any;
+  studioSettings?: any;
+  onCollectPayment?: () => void;
+  onViewPaymentHistory?: () => void;
   onClose: () => void;
 }
 
-export default function OrderTrackingModal({ booking, onClose }: OrderTrackingModalProps) {
+export default function OrderTrackingModal({
+  booking,
+  payments = [],
+  customer,
+  studioProfile,
+  studioSettings,
+  onCollectPayment,
+  onViewPaymentHistory,
+  onClose,
+}: OrderTrackingModalProps) {
   const { showSuccess, showError } = useToast();
+  const [receiptTarget, setReceiptTarget] = useState<{ payment: PaymentRecord; autoDownload?: boolean } | null>(null);
   
   // Local state initialized with booking progress or defaults
   const [eventProgress, setEventProgress] = useState<ProgressStatus>(
@@ -79,6 +109,16 @@ export default function OrderTrackingModal({ booking, onClose }: OrderTrackingMo
 
   const req = booking.requirements;
   const team = booking.assignment;
+  const bookingPayments = payments
+    .filter((p) => p.bookingId === booking.id && p.status !== 'refund')
+    .sort((a, b) => {
+      const da = (b.paymentDate || '').localeCompare(a.paymentDate || '');
+      if (da !== 0) return da;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+  const paymentSummary = computeBookingPaymentSummary(booking, bookingPayments);
+  const paymentStatusMeta = getPaymentStatusMeta(paymentSummary.status);
+  const orderNumber = getBookingOrderNumber(booking);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
@@ -91,12 +131,15 @@ export default function OrderTrackingModal({ booking, onClose }: OrderTrackingMo
         {/* Header */}
         <div className="flex justify-between items-start pb-4 border-b border-slate-100">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-extrabold uppercase rounded-md tracking-wider">
                 Order Tracking & Pipeline
               </span>
               <span className="text-xs font-mono font-bold text-slate-400">
-                #{booking.id.slice(0, 8)}
+                #{orderNumber}
+              </span>
+              <span className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${paymentStatusMeta.badgeClass}`}>
+                {paymentStatusMeta.label}
               </span>
             </div>
             <h2 className="text-xl font-black text-slate-900 font-display mt-1">
@@ -194,6 +237,142 @@ export default function OrderTrackingModal({ booking, onClose }: OrderTrackingMo
             </div>
           </div>
         )}
+
+        {/* Payment Progress & History */}
+        <div className="bg-emerald-50/40 p-4 rounded-2xl border border-emerald-200/70 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <IndianRupee className="h-4 w-4 text-emerald-600" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                Payment Progress & History
+              </h3>
+              <span className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${paymentStatusMeta.badgeClass}`}>
+                {paymentStatusMeta.label}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {onViewPaymentHistory && (
+                <button
+                  type="button"
+                  onClick={onViewPaymentHistory}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold transition"
+                >
+                  <History className="h-3.5 w-3.5" />
+                  History ({bookingPayments.length})
+                </button>
+              )}
+              {onCollectPayment && paymentSummary.remainingBalance > 0 && booking.status !== 'cancelled' && (
+                <button
+                  type="button"
+                  onClick={onCollectPayment}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-xs"
+                >
+                  <IndianRupee className="h-3.5 w-3.5" />
+                  Collect Payment
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="bg-white p-2.5 rounded-xl border border-slate-100">
+              <span className="text-[10px] text-slate-400 font-bold block">Total Order</span>
+              <span className="font-black text-slate-900">{formatInrAmount(paymentSummary.totalAmount)}</span>
+            </div>
+            <div className="bg-white p-2.5 rounded-xl border border-slate-100">
+              <span className="text-[10px] text-slate-400 font-bold block">Amount Paid</span>
+              <span className="font-black text-emerald-700">{formatInrAmount(paymentSummary.paidAmount)}</span>
+            </div>
+            <div className="bg-white p-2.5 rounded-xl border border-slate-100">
+              <span className="text-[10px] text-slate-400 font-bold block">Outstanding Due</span>
+              <span className={`font-black ${paymentSummary.remainingBalance > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                {formatInrAmount(paymentSummary.remainingBalance)}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+              <span>Collection Progress</span>
+              <span>{paymentSummary.progressPercent}%</span>
+            </div>
+            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${paymentStatusMeta.barClass}`}
+                style={{ width: `${paymentSummary.progressPercent}%` }}
+              />
+            </div>
+          </div>
+
+          {bookingPayments.length > 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200/80 divide-y divide-slate-100 max-h-40 overflow-y-auto">
+              {bookingPayments.map((p) => (
+                <div key={p.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 font-bold text-slate-800">
+                      <span className="font-mono text-[10px] text-blue-700">{getReceiptDisplayNumber(p)}</span>
+                      <span>•</span>
+                      <span className="text-emerald-700 font-black">{formatInrAmount(p.amount)}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                        {formatPaymentMethodLabel(p.paymentMethod)}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-0.5">
+                      {p.paymentDate}
+                      {p.transactionRef ? ` • UTR: ${p.transactionRef}` : ''}
+                      {p.collectedBy ? ` • By ${p.collectedBy}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setReceiptTarget({ payment: p })}
+                      className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                      title="View Receipt"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          printPaymentReceiptDocument({
+                            payment: p,
+                            booking,
+                            customer,
+                            studioProfile,
+                            studioSettings,
+                          });
+                        } catch {
+                          showError('Unable to open print preview.');
+                        }
+                      }}
+                      className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition"
+                      title="Print Receipt"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptTarget({ payment: p, autoDownload: true })}
+                      className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 transition"
+                      title="Download PDF Receipt"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-500 italic">
+              {paymentSummary.legacyOpeningPaid > 0
+                ? `Opening advance of ${formatInrAmount(paymentSummary.legacyOpeningPaid)} recorded prior to receipt tracking.`
+                : 'No payment transactions recorded yet.'}
+            </p>
+          )}
+        </div>
 
         {/* Interactive Progress Tracking Controls */}
         <div className="space-y-4 pt-2">
@@ -313,6 +492,18 @@ export default function OrderTrackingModal({ booking, onClose }: OrderTrackingMo
           </button>
         </div>
       </motion.div>
+
+      {receiptTarget && (
+        <PaymentReceiptModal
+          payment={receiptTarget.payment}
+          booking={booking}
+          customer={customer}
+          studioProfile={studioProfile}
+          studioSettings={studioSettings}
+          autoDownloadPdf={receiptTarget.autoDownload}
+          onClose={() => setReceiptTarget(null)}
+        />
+      )}
     </div>
   );
 }

@@ -28,14 +28,23 @@ import {
   CreditCard,
   QrCode,
   DollarSign,
-  Receipt
+  Receipt,
+  IndianRupee,
+  History
 } from 'lucide-react';
-import { Booking, WorkOrder, Customer, Team, Employee, Invoice } from '../types';
+import { Booking, WorkOrder, Customer, Team, Employee, Invoice, PaymentRecord } from '../types';
 import { downloadElementAsPDF, InvoicePaperSize, printInvoiceDocument } from '../utils/printPdfUtils';
 import { useToast } from './Toast';
 import { motion, AnimatePresence } from 'motion/react';
 import Invoices from './Invoices';
 import InvoiceDocumentView from './InvoiceDocumentView';
+import PaymentCollectionModal from './PaymentCollectionModal';
+import {
+  computeBookingPaymentSummary,
+  formatInrAmount,
+  getBookingOrderNumber,
+  getPaymentStatusMeta,
+} from '../utils/paymentUtils';
 
 interface OrdersSuiteProps {
   bookings: Booking[];
@@ -44,6 +53,8 @@ interface OrdersSuiteProps {
   teams: Team[];
   employees: Employee[];
   invoices?: Invoice[];
+  payments?: PaymentRecord[];
+  currentUserLabel?: string;
   preselectedBooking?: Booking | null;
   clearPreselectedBooking?: () => void;
   studioProfile?: any;
@@ -70,6 +81,8 @@ export default function OrdersSuite({
   teams = [],
   employees = [],
   invoices = [],
+  payments = [],
+  currentUserLabel,
   preselectedBooking,
   clearPreselectedBooking,
   studioProfile,
@@ -91,6 +104,7 @@ export default function OrdersSuite({
   const [orderPaperSize, setOrderPaperSize] = useState<InvoicePaperSize>('A4');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [paymentModalTarget, setPaymentModalTarget] = useState<{ booking: Booking; tab: 'collect' | 'history' } | null>(null);
 
   // Synchronize when sidebar sub-item is clicked
   React.useEffect(() => {
@@ -422,12 +436,15 @@ ${studioData.upi ? `💳 *UPI Payment:* ${studioData.upi}\n` : ''}${studioData.m
                         'bg-slate-100 text-slate-800 border-slate-300';
 
                       const venueStr = b.requirements?.venue || '';
-                      const advance = b.advancePaid || 0;
-                      const balance = Math.max(0, (b.totalAmount || 0) - advance);
+                      const bookingPayments = payments.filter((p) => p.bookingId === b.id);
+                      const paySummary = computeBookingPaymentSummary(b, bookingPayments);
+                      const payMeta = getPaymentStatusMeta(paySummary.status);
+                      const orderNo = getBookingOrderNumber(b);
 
                       return (
                         <tr key={b.id} className="hover:bg-slate-50/80 transition">
                           <td className="p-3.5 font-bold text-slate-900">
+                            <span className="text-[10px] font-mono font-bold text-slate-400 block">#{orderNo}</span>
                             {b.subType || b.requirements?.eventType || 'Photography Shoot'}
                             {venueStr && <p className="text-[10px] text-slate-500 font-normal mt-0.5">{venueStr}</p>}
                           </td>
@@ -445,21 +462,70 @@ ${studioData.upi ? `💳 *UPI Payment:* ${studioData.upi}\n` : ''}${studioData.m
                               {b.jobType === 'printing_press' ? 'Printing Press' : 'Studio Shoot'}
                             </span>
                           </td>
-                          <td className="p-3.5 text-right font-black text-slate-900">
-                            ₹{(b.totalAmount || 0).toLocaleString('en-IN')}
-                            {balance > 0 ? (
-                              <p className="text-[10px] font-medium text-rose-500">Due: ₹{balance.toLocaleString('en-IN')}</p>
+                          <td className="p-3.5 text-right font-black text-slate-900 min-w-[140px]">
+                            {formatInrAmount(paySummary.totalAmount)}
+                            <p className="text-[10px] font-semibold text-emerald-600">
+                              Paid: {formatInrAmount(paySummary.paidAmount)}
+                            </p>
+                            {paySummary.remainingBalance > 0 ? (
+                              <p className="text-[10px] font-semibold text-rose-500">
+                                Due: {formatInrAmount(paySummary.remainingBalance)}
+                              </p>
                             ) : (
                               <p className="text-[10px] font-semibold text-emerald-600">Paid in Full</p>
                             )}
+                            <div className="mt-1 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${payMeta.barClass}`}
+                                style={{ width: `${paySummary.progressPercent}%` }}
+                              />
+                            </div>
                           </td>
                           <td className="p-3.5">
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border uppercase ${statusBadgeColor}`}>
-                              {statusLabel}
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border uppercase ${statusBadgeColor}`}>
+                                {statusLabel}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border uppercase ${payMeta.badgeClass}`}>
+                                {payMeta.label}
+                              </span>
+                            </div>
                           </td>
                           <td className="p-3.5">
-                            <div className="flex items-center justify-center gap-1.5">
+                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                              {/* Collect Payment Button */}
+                              {b.status !== 'cancelled' && (
+                                <button
+                                  onClick={() =>
+                                    setPaymentModalTarget({
+                                      booking: b,
+                                      tab: paySummary.remainingBalance > 0 ? 'collect' : 'history',
+                                    })
+                                  }
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border transition text-xs font-bold active:scale-95 shadow-2xs ${
+                                    paySummary.remainingBalance > 0
+                                      ? 'bg-emerald-600 text-white hover:bg-emerald-700 border-emerald-600'
+                                      : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200'
+                                  }`}
+                                  title={paySummary.remainingBalance > 0 ? 'Collect Payment' : 'View Payment History'}
+                                >
+                                  <IndianRupee className="h-3.5 w-3.5" />
+                                  <span className="hidden lg:inline">
+                                    {paySummary.remainingBalance > 0 ? 'Collect' : 'Paid'}
+                                  </span>
+                                </button>
+                              )}
+
+                              {/* Payment History Button */}
+                              <button
+                                onClick={() => setPaymentModalTarget({ booking: b, tab: 'history' })}
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition text-xs font-bold active:scale-95 shadow-2xs"
+                                title="Payment History & Receipts"
+                              >
+                                <History className="h-3.5 w-3.5" />
+                                <span className="text-[10px]">{paySummary.transactionCount}</span>
+                              </button>
+
                               {/* 🖨️ Print Invoice Button */}
                               <button
                                 onClick={() => handlePrintOrderInvoice(b)}
@@ -852,6 +918,25 @@ ${studioData.upi ? `💳 *UPI Payment:* ${studioData.upi}\n` : ''}${studioData.m
           </div>
         )}
       </AnimatePresence>
+
+      {/* PAYMENT COLLECTION & RECEIPT HISTORY MODAL */}
+      {paymentModalTarget && (() => {
+        const liveBooking =
+          bookings.find((item) => item.id === paymentModalTarget.booking.id) ||
+          paymentModalTarget.booking;
+        return (
+          <PaymentCollectionModal
+            booking={liveBooking}
+            payments={payments}
+            customer={customers.find((c) => c.id === liveBooking.customerId)}
+            studioProfile={studioProfile}
+            studioSettings={studioSettings}
+            currentUserLabel={currentUserLabel}
+            initialTab={paymentModalTarget.tab}
+            onClose={() => setPaymentModalTarget(null)}
+          />
+        );
+      })()}
     </div>
   );
 }
