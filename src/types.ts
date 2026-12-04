@@ -204,6 +204,7 @@ export type PaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer';
 
 export interface Invoice {
   id: string;
+  studioId?: string;
   bookingId: string;
   customerId: string;
   customerName: string;
@@ -212,11 +213,15 @@ export interface Invoice {
   subtotal: number;
   discount: number;
   tax: number;
+  gstRate?: number;
   grandTotal: number;
   paidAmount: number;
   paymentStatus: PaymentStatus;
   status?: InvoiceStatus;
   paymentMethod?: PaymentMethod;
+  paymentTerms?: string;
+  paymentInstructions?: string;
+  notes?: string;
   invoiceDate: string; // YYYY-MM-DD
   dueDate?: string; // YYYY-MM-DD
   updatedBy?: string;

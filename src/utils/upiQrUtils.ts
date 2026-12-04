@@ -113,6 +113,34 @@ export async function generateUpiQrDataUrl(
 }
 
 /**
+ * Synchronously generates an SVG Data URL QR code for a validated UPI payment URI.
+ * Ideal for synchronous print flows where async/await would lose browser user activation.
+ */
+export function generateUpiQrSvgDataUrl(
+  params: BuildUpiUriParams & { width?: number }
+): GenerateUpiQrResult {
+  const uri = buildUpiPaymentUri(params);
+  const qr = QRCode.create(uri, { errorCorrectionLevel: 'M' });
+  const moduleCount = qr.modules.size;
+  const margin = 2;
+  const viewBoxSize = moduleCount + margin * 2;
+  const size = params.width || 160;
+
+  let pathData = '';
+  for (let row = 0; row < moduleCount; row++) {
+    for (let col = 0; col < moduleCount; col++) {
+      if (qr.modules.data[row * moduleCount + col]) {
+        pathData += `M${col + margin},${row + margin}h1v1h-1z`;
+      }
+    }
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" shape-rendering="crispEdges"><rect width="${viewBoxSize}" height="${viewBoxSize}" fill="#ffffff"/><path d="${pathData}" fill="#0f172a"/></svg>`;
+  const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return { uri, dataUrl };
+}
+
+/**
  * Triggers a clean browser file download for a generated QR Data URL.
  */
 export function downloadQrDataUrl(dataUrl: string, fileName = 'upi-payment-qr.png') {

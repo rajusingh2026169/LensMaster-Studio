@@ -1,9 +1,13 @@
 import html2pdf from 'html2pdf.js';
+import { generateUpiQrSvgDataUrl, validateUpiId } from './upiQrUtils';
+
+export type InvoicePaperSize = 'A4' | 'A5';
 
 export interface PDFExportOptions {
   filename: string;
   elementId: string;
   orientation?: 'portrait' | 'landscape';
+  format?: 'a4' | 'a5';
   margin?: number | [number, number, number, number];
   onStart?: () => void;
   onSuccess?: () => void;
@@ -361,7 +365,8 @@ export async function downloadElementAsPDF({
   elementId,
   filename,
   orientation = 'portrait',
-  margin = [10, 10, 10, 10],
+  format = 'a4',
+  margin = [8, 8, 8, 8],
   onStart,
   onSuccess,
   onError,
@@ -478,7 +483,7 @@ export async function downloadElementAsPDF({
       },
       jsPDF: {
         unit: 'mm' as const,
-        format: 'a4' as const,
+        format,
         orientation,
       },
       pagebreak: { mode: ['avoid-all', 'css', 'legacy'] },
@@ -582,11 +587,400 @@ export function printHtmlDocument(htmlContent: string, documentTitle: string = '
   }
 }
 
+let activeDirectPrintCleanup: (() => void) | null = null;
+
+/**
+ * Synchronously triggers window.print() within the active user gesture while hiding
+ * all application chrome via @media print rules on #lensmaster-print-root.
+ */
+function printDirectRootHtml(sheetHtml: string, pageStyleCss: string, documentTitle: string): void {
+  if (activeDirectPrintCleanup) {
+    activeDirectPrintCleanup();
+  }
+
+  const prevTitle = document.title;
+  const styleEl = document.createElement('style');
+  styleEl.id = 'lensmaster-print-page-style';
+  styleEl.textContent = pageStyleCss;
+
+  const rootEl = document.createElement('div');
+  rootEl.id = 'lensmaster-print-root';
+  rootEl.innerHTML = sheetHtml;
+
+  document.head.appendChild(styleEl);
+  document.body.appendChild(rootEl);
+  document.body.classList.add('lensmaster-print-active');
+  if (documentTitle) {
+    document.title = documentTitle;
+  }
+
+  let cleaned = false;
+  let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (fallbackTimer) clearTimeout(fallbackTimer);
+    window.removeEventListener('afterprint', cleanup);
+    document.body.classList.remove('lensmaster-print-active');
+    if (rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
+    if (styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+    document.title = prevTitle;
+    if (activeDirectPrintCleanup === cleanup) {
+      activeDirectPrintCleanup = null;
+    }
+  };
+
+  activeDirectPrintCleanup = cleanup;
+  window.addEventListener('afterprint', cleanup, { once: true });
+  fallbackTimer = setTimeout(cleanup, 60000);
+
+  try {
+    window.focus();
+    window.print();
+  } catch (err) {
+    console.error('Direct window.print failed:', err);
+    cleanup();
+  }
+}
+
+export interface NormalizedInvoiceItem {
+  sno: number;
+  description: string;
+  qty: number;
+  rate: number;
+  amount: number;
+}
+
+export interface NormalizedInvoiceData {
+  studioId: string;
+  studioName: string;
+  ownerName: string;
+  studioLogo: string;
+  showLogo: boolean;
+  showSignature: boolean;
+  studioAddress: string;
+  studioMobile: string;
+  studioEmail: string;
+  gstin: string;
+  pan: string;
+  invoiceTitle: string;
+  invoiceNumber: string;
+  issueDate: string;
+  dueDate: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerAddress: string;
+  paymentMethodLabel: string;
+  paymentChannelLabel: string;
+  paymentTerms: string;
+  paymentStatus: 'paid' | 'partially_paid' | 'unpaid' | 'overdue' | 'draft' | 'cancelled';
+  paymentStatusLabel: string;
+  items: NormalizedInvoiceItem[];
+  subtotal: number;
+  discount: number;
+  gstRate: number;
+  gstAmount: number;
+  grandTotal: number;
+  paidAmount: number;
+  balanceDue: number;
+  isSettled: boolean;
+  thankYouMessage: string;
+  paymentInstructions: string;
+  termsArray: string[];
+  upiId: string;
+  qrCodeUrl: string;
+  bankDetails: string;
+  ifscCode: string;
+  authorizedSignatory: string;
+  signatureImage: string;
+}
+
+export function buildNormalizedInvoiceData({
+  invoice,
+  studioProfile,
+  studioSettings,
+  customer,
+  booking,
+}: {
+  invoice: any;
+  studioProfile?: any;
+  studioSettings?: any;
+  customer?: any;
+  booking?: any;
+}): NormalizedInvoiceData {
+  const studioId =
+    invoice?.studioId ||
+    studioProfile?.id ||
+    studioSettings?.studioId ||
+    studioSettings?.id ||
+    '';
+
+  const studioName =
+    studioSettings?.businessName ||
+    studioProfile?.businessName ||
+    studioSettings?.studioName ||
+    studioProfile?.studioName ||
+    'Studio';
+
+  const ownerName = studioSettings?.ownerName || studioProfile?.ownerName || '';
+  const studioLogo =
+    studioSettings?.studioLogo ||
+    studioProfile?.studioLogo ||
+    studioSettings?.logoUrl ||
+    studioProfile?.logoUrl ||
+    '';
+
+  const showLogo = studioSettings?.printPreferences?.showLogo !== false;
+  const showSignature = studioSettings?.printPreferences?.showSignature !== false;
+
+  const studioAddress = studioSettings?.address || studioProfile?.address || '';
+  const studioMobile =
+    studioSettings?.mobileNumber ||
+    studioProfile?.mobileNumber ||
+    studioSettings?.phone ||
+    studioProfile?.phone ||
+    '';
+  const studioEmail =
+    studioSettings?.email ||
+    studioProfile?.email ||
+    studioProfile?.emailAddress ||
+    '';
+
+  const gstin = studioSettings?.gstNumber || studioProfile?.gstNumber || '';
+  const pan = studioSettings?.pan || studioSettings?.panNumber || studioProfile?.panNumber || '';
+
+  const upiId = (studioSettings?.upiId || studioProfile?.upiId || '').trim();
+  const qrCodeUrl =
+    studioSettings?.qrCode ||
+    studioSettings?.qrCodeUrl ||
+    studioProfile?.qrCodeUrl ||
+    '';
+  const bankDetails = (studioSettings?.bankDetails || studioProfile?.bankDetails || '').trim();
+
+  let ifscCode = (studioSettings?.ifscCode || studioProfile?.ifscCode || '').trim().toUpperCase();
+  if (!ifscCode && bankDetails) {
+    const ifscMatch =
+      bankDetails.match(/IFSC(?:\s*Code)?\s*[:\-]?\s*([A-Z]{4}0[A-Z0-9]{6})/i) ||
+      bankDetails.match(/\b([A-Z]{4}0[A-Z0-9]{6})\b/i);
+    if (ifscMatch) {
+      ifscCode = ifscMatch[1].toUpperCase();
+    }
+  }
+
+  const rawItems = Array.isArray(invoice?.items) ? invoice.items : [];
+  const items: NormalizedInvoiceItem[] = rawItems.map((item: any, idx: number) => {
+    const qty = Number(item?.qty ?? item?.quantity ?? 1) || 1;
+    const rate = Number(item?.rate ?? item?.unitPrice ?? 0) || 0;
+    const amount = Number(item?.total ?? rate * qty) || 0;
+    return {
+      sno: idx + 1,
+      description: item?.description || item?.serviceName || 'Studio Service',
+      qty,
+      rate,
+      amount,
+    };
+  });
+
+  const computedSubtotal = items.reduce((sum, item) => sum + item.amount, 0);
+  const subtotal = Number(invoice?.subtotal ?? computedSubtotal) || 0;
+  const discount = Math.max(0, Number(invoice?.discount ?? 0) || 0);
+  const netSubtotal = Math.max(0, subtotal - discount);
+  const gstAmount = Math.max(0, Number(invoice?.tax ?? 0) || 0);
+  const gstRate =
+    typeof invoice?.gstRate === 'number' && Number.isFinite(invoice.gstRate)
+      ? invoice.gstRate
+      : netSubtotal > 0 && gstAmount > 0
+      ? Math.round((gstAmount / netSubtotal) * 1000) / 10
+      : 0;
+
+  const grandTotal = Number(invoice?.grandTotal ?? netSubtotal + gstAmount) || 0;
+  const paidAmount = Math.max(0, Number(invoice?.paidAmount ?? 0) || 0);
+  const balanceDue = Math.max(0, grandTotal - paidAmount);
+  const isSettled = invoice?.paymentStatus === 'paid' || balanceDue === 0;
+
+  const paymentStatus = (
+    isSettled && grandTotal > 0
+      ? 'paid'
+      : invoice?.paymentStatus || (paidAmount > 0 ? 'partially_paid' : 'unpaid')
+  ) as NormalizedInvoiceData['paymentStatus'];
+
+  const paymentStatusLabel =
+    paymentStatus === 'paid'
+      ? 'PAID'
+      : paymentStatus === 'partially_paid'
+      ? 'PARTIALLY PAID'
+      : paymentStatus === 'overdue'
+      ? 'OVERDUE'
+      : paymentStatus === 'draft'
+      ? 'DRAFT'
+      : paymentStatus === 'cancelled'
+      ? 'CANCELLED'
+      : 'UNPAID';
+
+  const issueDate =
+    invoice?.invoiceDate ||
+    booking?.bookingDate ||
+    new Date().toISOString().split('T')[0];
+
+  const dueDate =
+    invoice?.dueDate ||
+    booking?.deliveryDate ||
+    issueDate;
+
+  const rawMethod = (invoice?.paymentMethod || '').toLowerCase();
+  const paymentMethodLabel =
+    rawMethod === 'upi'
+      ? 'UPI'
+      : rawMethod === 'bank_transfer'
+      ? 'Bank Transfer'
+      : rawMethod === 'card'
+      ? 'Card'
+      : rawMethod === 'cash'
+      ? 'Cash'
+      : upiId && bankDetails
+      ? 'UPI / Bank Transfer'
+      : upiId
+      ? 'UPI'
+      : bankDetails
+      ? 'Bank Transfer'
+      : 'Cash / UPI';
+
+  const paymentChannelLabel =
+    upiId && bankDetails
+      ? 'UPI & Bank Transfer'
+      : upiId
+      ? 'UPI Instant Pay'
+      : bankDetails
+      ? 'Direct Bank Transfer'
+      : rawMethod === 'bank_transfer'
+      ? 'Bank Transfer'
+      : rawMethod === 'upi'
+      ? 'UPI'
+      : 'Cash / Digital';
+
+  const paymentTerms =
+    invoice?.paymentTerms ||
+    (isSettled ? 'Paid in Full' : dueDate !== issueDate ? `Balance due by ${dueDate}` : 'Due on Receipt');
+
+  const customerAddress = [
+    customer?.address,
+    customer?.city,
+    customer?.state,
+    customer?.pincode,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const customerName =
+    invoice?.customerName || customer?.name || booking?.customerName || 'Customer';
+  const customerPhone =
+    customer?.phone || customer?.whatsappNumber || booking?.customerPhone || '';
+  const customerEmail = customer?.email || '';
+
+  const invoiceNumber = invoice?.invoiceNumber || 'INV-0001';
+  const invoiceTitle = gstin || gstAmount > 0 ? 'TAX INVOICE' : 'INVOICE';
+
+  const thankYouMessage =
+    invoice?.notes ||
+    studioSettings?.invoiceFooter ||
+    studioProfile?.invoiceFooter ||
+    `Thank you for choosing ${studioName}!`;
+
+  const paymentInstructions =
+    invoice?.paymentInstructions ||
+    studioSettings?.paymentInstructions ||
+    (balanceDue > 0
+      ? `Please quote Invoice #${invoiceNumber} as payment reference while paying via UPI or Bank Transfer.`
+      : 'Full payment received and settled. Thank you!');
+
+  const rawTerms =
+    studioSettings?.terms ||
+    studioProfile?.terms ||
+    '1. All disputes are subject to local jurisdiction.\n2. Goods or deliverables once approved/printed cannot be returned.\n3. Please clear remaining balance prior to final delivery.';
+  const termsArray = rawTerms
+    .split('\n')
+    .map((t: string) => t.trim())
+    .filter(Boolean);
+
+  const authorizedSignatory =
+    studioSettings?.authorizedSignatory || ownerName || 'Authorized Signatory';
+  const signatureImage =
+    studioSettings?.signatureImage ||
+    studioSettings?.signatureUrl ||
+    studioProfile?.signatureUrl ||
+    '';
+
+  return {
+    studioId,
+    studioName,
+    ownerName,
+    studioLogo,
+    showLogo,
+    showSignature,
+    studioAddress,
+    studioMobile,
+    studioEmail,
+    gstin,
+    pan,
+    invoiceTitle,
+    invoiceNumber,
+    issueDate,
+    dueDate,
+    customerName,
+    customerPhone,
+    customerEmail,
+    customerAddress,
+    paymentMethodLabel,
+    paymentChannelLabel,
+    paymentTerms,
+    paymentStatus,
+    paymentStatusLabel,
+    items,
+    subtotal,
+    discount,
+    gstRate,
+    gstAmount,
+    grandTotal,
+    paidAmount,
+    balanceDue,
+    isSettled,
+    thankYouMessage,
+    paymentInstructions,
+    termsArray,
+    upiId,
+    qrCodeUrl,
+    bankDetails,
+    ifscCode,
+    authorizedSignatory,
+    signatureImage,
+  };
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatInr(value: number): string {
+  return `₹${(Number(value) || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: value % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export interface PrintInvoiceParams {
   invoice: any;
   studioProfile?: any;
   studioSettings?: any;
   customer?: any;
+  booking?: any;
+  paperSize?: InvoicePaperSize;
 }
 
 export function printInvoiceDocument({
@@ -594,175 +988,176 @@ export function printInvoiceDocument({
   studioProfile,
   studioSettings,
   customer,
+  booking,
+  paperSize = 'A4',
 }: PrintInvoiceParams): void {
-  const bName = studioSettings?.businessName || studioProfile?.businessName || studioProfile?.studioName || 'LensMaster Studio';
-  const owner = studioSettings?.ownerName || studioProfile?.ownerName || '';
-  const bAddress = studioSettings?.address || studioProfile?.address || '';
-  const mobile = studioSettings?.phone || studioProfile?.mobileNumber || studioProfile?.phone || '';
-  const bEmail = studioSettings?.email || studioProfile?.emailAddress || studioProfile?.email || '';
-  const gst = studioSettings?.gstNumber || studioProfile?.gstNumber || '';
-  const panVal = studioSettings?.panNumber || studioProfile?.panNumber || '';
-  const logo = studioSettings?.logoUrl || studioProfile?.logoUrl || '';
-  const authSig = studioSettings?.ownerName || studioProfile?.ownerName || 'Authorized Signatory';
-  const sigImg = studioSettings?.signatureUrl || studioProfile?.signatureUrl || '';
-  const upi = studioSettings?.upiId || studioProfile?.upiId || '';
-  const qrSrc = studioSettings?.qrCodeUrl || studioProfile?.qrCodeUrl || '';
-  const terms = studioSettings?.terms || studioProfile?.terms || '1. All disputes are subject to local jurisdiction.\n2. Goods once printed/delivered cannot be returned or cancelled.\n3. Please pay dues before delivery.';
-  const termsArray = terms.split('\n').filter((t: string) => t.trim().length > 0);
-  const invoiceFooter = studioSettings?.invoiceFooter || studioProfile?.invoiceFooter || '';
-  const bankDetails = studioSettings?.bankDetails || studioProfile?.bankDetails || '';
+  const data = buildNormalizedInvoiceData({
+    invoice,
+    studioProfile,
+    studioSettings,
+    customer,
+    booking,
+  });
 
-  const outstanding = Math.max(0, (invoice.grandTotal || 0) - (invoice.paidAmount || 0));
-  const isSettled = invoice.paymentStatus === 'paid' || outstanding === 0;
+  let qrDataUrl = data.qrCodeUrl;
+  if (!qrDataUrl && !data.isSettled && data.upiId && validateUpiId(data.upiId).valid) {
+    try {
+      const qr = generateUpiQrSvgDataUrl({
+        upiId: data.upiId,
+        accountName: data.studioName,
+        amount: data.balanceDue,
+        transactionRef: data.invoiceNumber,
+        transactionNote: `Invoice ${data.invoiceNumber}`,
+        width: 144,
+      });
+      qrDataUrl = qr.dataUrl;
+    } catch {
+      qrDataUrl = '';
+    }
+  }
 
-  const paymentBadge = invoice.paymentStatus === 'paid'
-    ? '<span style="background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase;">PAID</span>'
-    : invoice.paymentStatus === 'partially_paid'
-    ? '<span style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase;">PARTIALLY PAID</span>'
-    : '<span style="background: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase;">UNPAID</span>';
+  const isA5 = paperSize === 'A5';
+  const baseFont = isA5 ? '10px' : '11.5px';
+  const cellPad = isA5 ? '6px 8px' : '9px 11px';
+  const logoSize = isA5 ? '44px' : '56px';
+  const pageMargin = isA5 ? '7mm 8mm' : '10mm 12mm';
 
-  const rowsHtml = (invoice.items || []).map((item: any, idx: number) => `
-    <tr style="border-bottom: 1px solid #f1f5f9;">
-      <td style="padding: 10px 12px; color: #64748b; font-size: 12px; text-align: center;">${idx + 1}</td>
-      <td style="padding: 10px 12px; font-weight: 600; color: #0f172a; font-size: 12px;">${item.description || item.serviceName || 'Service'}</td>
-      <td style="padding: 10px 12px; text-align: right; color: #334155; font-size: 12px; font-family: monospace;">₹${(item.rate || item.unitPrice || 0).toLocaleString('en-IN')}</td>
-      <td style="padding: 10px 12px; text-align: center; color: #334155; font-size: 12px;">${item.qty || item.quantity || 1}</td>
-      <td style="padding: 10px 12px; text-align: right; font-weight: 700; color: #0f172a; font-size: 12px; font-family: monospace;">₹${(item.total || 0).toLocaleString('en-IN')}</td>
+  const statusColors =
+    data.paymentStatus === 'paid'
+      ? { bg: '#dcfce7', color: '#166534', border: '#bbf7d0' }
+      : data.paymentStatus === 'partially_paid'
+      ? { bg: '#fef3c7', color: '#92400e', border: '#fde68a' }
+      : { bg: '#ffe4e6', color: '#9f1239', border: '#fecdd3' };
+
+  const rowsHtml = data.items
+    .map(
+      (item, idx) => `
+    <tr style="border-bottom: 1px solid #e2e8f0; background: ${idx % 2 === 1 ? '#f8fafc' : '#ffffff'};">
+      <td style="padding: ${cellPad}; color: #64748b; text-align: center; font-variant-numeric: tabular-nums;">${item.sno}</td>
+      <td style="padding: ${cellPad}; font-weight: 600; color: #0f172a;">${escapeHtml(item.description)}</td>
+      <td style="padding: ${cellPad}; text-align: center; color: #334155; font-variant-numeric: tabular-nums;">${item.qty}</td>
+      <td style="padding: ${cellPad}; text-align: right; color: #334155; font-family: ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums;">${formatInr(item.rate)}</td>
+      <td style="padding: ${cellPad}; text-align: right; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums;">${formatInr(item.amount)}</td>
     </tr>
-  `).join('');
+  `
+    )
+    .join('');
 
-  const termsHtml = termsArray.map((t: string) => `<li style="margin-bottom: 3px;">${t}</li>`).join('');
+  const termsHtml = data.termsArray
+    .map((t) => `<li style="margin-bottom: 2px;">${escapeHtml(t)}</li>`)
+    .join('');
 
-  const html = `
-    <!DOCTYPE html>
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <title>Invoice - ${invoice.invoiceNumber}</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <style>
-          @page {
-            size: A4 portrait;
-            margin: 10mm 12mm;
-          }
-          *, *::before, *::after {
-            box-sizing: border-box;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          body {
-            margin: 0;
-            padding: 10px;
-            background: #ffffff;
-            color: #0f172a;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            font-size: 12px;
-            line-height: 1.5;
-          }
-          .invoice-box {
-            max-width: 100%;
-            margin: 0 auto;
-            background: #ffffff;
-          }
-          .header-table, .customer-table, .items-table, .totals-table, .footer-table {
-            width: 100%;
-            border-collapse: collapse;
-          }
-          .items-table {
-            margin-top: 18px;
-            margin-bottom: 18px;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            overflow: hidden;
-          }
-          .items-table th {
-            background-color: #f8fafc;
-            color: #475569;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            padding: 10px 12px;
-            border-bottom: 1px solid #cbd5e1;
-          }
-        </style>
-      </head>
-      <body>
-        <div class="invoice-box">
-          <!-- Header Section -->
-          <table class="header-table" style="border-bottom: 2px solid #e2e8f0; padding-bottom: 16px;">
+  const sheetHtml = `
+        <div class="invoice-sheet" style="width: 100%; background: #ffffff; color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: ${baseFont}; line-height: 1.45;">
+          <!-- 1. HEADER SECTION -->
+          <table style="width: 100%; border-collapse: collapse; border-bottom: 2px solid #0f172a; padding-bottom: ${isA5 ? '10px' : '14px'};">
             <tr>
-              <td style="vertical-align: top; width: 60%;">
-                <table style="border-collapse: collapse;">
+              <td style="vertical-align: top; width: 60%; padding-bottom: ${isA5 ? '10px' : '14px'};">
+                <table style="width: auto; border-collapse: collapse;">
                   <tr>
-                    ${logo ? `
-                      <td style="vertical-align: top; padding-right: 14px;">
-                        <img src="${logo}" alt="Logo" style="height: 60px; width: 60px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0;" />
-                      </td>
-                    ` : `
-                      <td style="vertical-align: top; padding-right: 14px;">
-                        <div style="height: 56px; width: 56px; border-radius: 10px; background: #eff6ff; color: #2563eb; font-weight: 800; font-size: 24px; text-align: center; line-height: 56px; border: 1px solid #bfdbfe;">
-                          ${bName.charAt(0).toUpperCase()}
-                        </div>
-                      </td>
-                    `}
+                    ${
+                      data.showLogo
+                        ? `<td style="vertical-align: top; padding-right: ${isA5 ? '10px' : '14px'};">
+                            ${
+                              data.studioLogo
+                                ? `<img src="${escapeHtml(data.studioLogo)}" alt="Studio Logo" style="height: ${logoSize}; width: ${logoSize}; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1;" />`
+                                : `<div style="height: ${logoSize}; width: ${logoSize}; border-radius: 8px; background: #0f172a; color: #ffffff; font-weight: 800; font-size: ${isA5 ? '18px' : '22px'}; text-align: center; line-height: ${logoSize};">${escapeHtml(data.studioName.charAt(0).toUpperCase())}</div>`
+                            }
+                          </td>`
+                        : ''
+                    }
                     <td style="vertical-align: top;">
-                      <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: -0.5px;">${bName}</h1>
-                      ${owner ? `<div style="font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; margin-top: 2px;">Proprietor: ${owner}</div>` : ''}
-                      ${bAddress ? `<div style="font-size: 11px; color: #475569; margin-top: 3px; max-width: 320px;">${bAddress}</div>` : ''}
-                      <div style="font-size: 11px; color: #475569; margin-top: 3px;">
-                        ${mobile ? `<span>Call: <strong>${mobile}</strong></span>` : ''}
-                        ${mobile && bEmail ? '<span style="margin: 0 6px;">|</span>' : ''}
-                        ${bEmail ? `<span>Email: ${bEmail}</span>` : ''}
-                      </div>
-                      ${(gst || panVal) ? `
-                        <div style="margin-top: 4px; font-size: 10px; font-weight: 700; color: #334155; text-transform: uppercase;">
-                          ${gst ? `<span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; margin-right: 6px;">GSTIN: ${gst}</span>` : ''}
-                          ${panVal ? `<span style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">PAN: ${panVal}</span>` : ''}
-                        </div>
-                      ` : ''}
+                      <h1 style="margin: 0; font-size: ${isA5 ? '15px' : '19px'}; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: -0.3px;">${escapeHtml(data.studioName)}</h1>
+                      ${data.studioAddress ? `<div style="font-size: ${isA5 ? '9.5px' : '11px'}; color: #475569; margin-top: 3px; max-width: 320px;">${escapeHtml(data.studioAddress)}</div>` : ''}
+                      ${
+                        data.studioMobile || data.studioEmail
+                          ? `<div style="font-size: ${isA5 ? '9.5px' : '11px'}; color: #475569; margin-top: 2px;">
+                              ${data.studioMobile ? `<span>Ph: <strong style="color: #0f172a;">${escapeHtml(data.studioMobile)}</strong></span>` : ''}
+                              ${data.studioMobile && data.studioEmail ? '<span style="margin: 0 6px; color: #cbd5e1;">|</span>' : ''}
+                              ${data.studioEmail ? `<span>Email: ${escapeHtml(data.studioEmail)}</span>` : ''}
+                            </div>`
+                          : ''
+                      }
+                      ${
+                        data.gstin || data.pan
+                          ? `<div style="margin-top: 5px; font-size: ${isA5 ? '8.5px' : '10px'}; font-weight: 700; color: #1e293b; text-transform: uppercase;">
+                              ${data.gstin ? `<span style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 2px 6px; border-radius: 4px; margin-right: 6px;">GSTIN: ${escapeHtml(data.gstin)}</span>` : ''}
+                              ${data.pan ? `<span style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 2px 6px; border-radius: 4px;">PAN: ${escapeHtml(data.pan)}</span>` : ''}
+                            </div>`
+                          : ''
+                      }
                     </td>
                   </tr>
                 </table>
               </td>
-              <td style="vertical-align: top; text-align: right; width: 40%;">
-                <div style="font-size: 20px; font-weight: 900; color: #1e293b; letter-spacing: 1px; margin-bottom: 6px;">TAX INVOICE</div>
-                <div style="margin-bottom: 8px;">${paymentBadge}</div>
-                <div style="font-size: 12px; color: #475569; line-height: 1.6;">
-                  <div>Bill No: <strong style="color: #0f172a; font-family: monospace;">${invoice.invoiceNumber}</strong></div>
-                  <div>Date: <strong style="color: #0f172a;">${invoice.invoiceDate || 'N/A'}</strong></div>
+              <td style="vertical-align: top; text-align: right; width: 40%; padding-bottom: ${isA5 ? '10px' : '14px'};">
+                <div style="font-size: ${isA5 ? '16px' : '21px'}; font-weight: 900; color: #0f172a; letter-spacing: 0.8px;">${escapeHtml(data.invoiceTitle)}</div>
+                <div style="margin: 5px 0 7px 0;">
+                  <span style="display: inline-block; background: ${statusColors.bg}; color: ${statusColors.color}; border: 1px solid ${statusColors.border}; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: ${isA5 ? '8.5px' : '9.5px'}; letter-spacing: 0.6px; text-transform: uppercase;">
+                    ${escapeHtml(data.paymentStatusLabel)}
+                  </span>
                 </div>
+                <table style="width: auto; margin-left: auto; border-collapse: collapse; font-size: ${isA5 ? '9.5px' : '11px'}; color: #475569; text-align: right;">
+                  <tr>
+                    <td style="padding: 1px 8px 1px 0; color: #64748b;">Invoice No:</td>
+                    <td style="padding: 1px 0; font-weight: 800; color: #0f172a; font-family: ui-monospace, SFMono-Regular, monospace;">${escapeHtml(data.invoiceNumber)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 1px 8px 1px 0; color: #64748b;">Issue Date:</td>
+                    <td style="padding: 1px 0; font-weight: 600; color: #0f172a;">${escapeHtml(data.issueDate)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 1px 8px 1px 0; color: #64748b;">Due Date:</td>
+                    <td style="padding: 1px 0; font-weight: 600; color: #0f172a;">${escapeHtml(data.dueDate)}</td>
+                  </tr>
+                </table>
               </td>
             </tr>
           </table>
 
-          <!-- Customer & Job Details -->
-          <table class="customer-table" style="margin-top: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
+          <!-- 2. CUSTOMER DETAILS & PAYMENT INFORMATION -->
+          <table class="no-break" style="width: 100%; border-collapse: collapse; margin-top: ${isA5 ? '10px' : '14px'}; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc;">
             <tr>
-              <td style="vertical-align: top; width: 55%; padding: 8px 12px;">
-                <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">BILLED TO (CUSTOMER):</div>
-                <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 3px;">${invoice.customerName}</div>
-                ${customer?.phone ? `<div style="color: #475569; font-size: 11px; margin-top: 2px;">Phone: <strong>${customer.phone}</strong></div>` : ''}
-                ${customer?.email ? `<div style="color: #475569; font-size: 11px;">Email: ${customer.email}</div>` : ''}
-                ${customer?.address ? `<div style="color: #475569; font-size: 11px; margin-top: 2px;">${customer.address}</div>` : ''}
+              <td style="vertical-align: top; width: 52%; padding: ${isA5 ? '8px 10px' : '11px 14px'}; border-right: 1px solid #e2e8f0;">
+                <div style="font-size: ${isA5 ? '8.5px' : '9.5px'}; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.6px;">Bill To (Customer Details)</div>
+                <div style="font-size: ${isA5 ? '12px' : '14px'}; font-weight: 800; color: #0f172a; margin-top: 3px;">${escapeHtml(data.customerName)}</div>
+                ${data.customerPhone ? `<div style="font-size: ${isA5 ? '9.5px' : '11px'}; color: #334155; margin-top: 2px;">Mobile: <strong>${escapeHtml(data.customerPhone)}</strong></div>` : ''}
+                ${data.customerEmail ? `<div style="font-size: ${isA5 ? '9.5px' : '11px'}; color: #334155; margin-top: 1px;">Email: ${escapeHtml(data.customerEmail)}</div>` : ''}
+                ${data.customerAddress ? `<div style="font-size: ${isA5 ? '9.5px' : '11px'}; color: #475569; margin-top: 2px;">Address: ${escapeHtml(data.customerAddress)}</div>` : ''}
               </td>
-              <td style="vertical-align: top; width: 45%; text-align: right; padding: 8px 12px;">
-                <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">JOB REFERENCE:</div>
-                <div style="font-size: 12px; color: #334155; margin-top: 3px;">Job ID: <strong style="color: #0f172a; font-family: monospace;">${(invoice.bookingId || '').slice(0, 10)}</strong></div>
-                <div style="font-size: 12px; color: #334155; margin-top: 2px;">Payment Method: <strong style="color: #0f172a; text-transform: uppercase;">${invoice.paymentMethod || 'UPI / Cash'}</strong></div>
+              <td style="vertical-align: top; width: 48%; padding: ${isA5 ? '8px 10px' : '11px 14px'};">
+                <div style="font-size: ${isA5 ? '8.5px' : '9.5px'}; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.6px;">Payment Information</div>
+                <table style="width: 100%; border-collapse: collapse; margin-top: 4px; font-size: ${isA5 ? '9.5px' : '11px'}; color: #334155;">
+                  <tr>
+                    <td style="padding: 1.5px 0; color: #64748b;">Payment Method:</td>
+                    <td style="padding: 1.5px 0; text-align: right; font-weight: 700; color: #0f172a;">${escapeHtml(data.paymentMethodLabel)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 1.5px 0; color: #64748b;">UPI / Bank Transfer:</td>
+                    <td style="padding: 1.5px 0; text-align: right; font-weight: 600; color: #0f172a;">${escapeHtml(data.paymentChannelLabel)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 1.5px 0; color: #64748b;">Payment Terms:</td>
+                    <td style="padding: 1.5px 0; text-align: right; font-weight: 600; color: #0f172a;">${escapeHtml(data.paymentTerms)}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 1.5px 0; color: #64748b;">Due Date:</td>
+                    <td style="padding: 1.5px 0; text-align: right; font-weight: 700; color: #0f172a;">${escapeHtml(data.dueDate)}</td>
+                  </tr>
+                </table>
               </td>
             </tr>
           </table>
 
-          <!-- Items Table -->
-          <table class="items-table">
+          <!-- 3. SERVICE / PRODUCT TABLE -->
+          <table style="width: 100%; border-collapse: collapse; margin-top: ${isA5 ? '10px' : '14px'}; border: 1px solid #cbd5e1;">
             <thead>
-              <tr>
-                <th style="width: 40px; text-align: center;">#</th>
-                <th style="text-align: left;">Description of Service / Goods</th>
-                <th style="width: 100px; text-align: right;">Rate (₹)</th>
-                <th style="width: 60px; text-align: center;">Qty</th>
-                <th style="width: 110px; text-align: right;">Total (₹)</th>
+              <tr style="background: #0f172a; color: #ffffff;">
+                <th style="padding: ${cellPad}; width: 42px; text-align: center; font-size: ${isA5 ? '8.5px' : '10px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">S.No</th>
+                <th style="padding: ${cellPad}; text-align: left; font-size: ${isA5 ? '8.5px' : '10px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Service / Product Description</th>
+                <th style="padding: ${cellPad}; width: 58px; text-align: center; font-size: ${isA5 ? '8.5px' : '10px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Qty</th>
+                <th style="padding: ${cellPad}; width: 92px; text-align: right; font-size: ${isA5 ? '8.5px' : '10px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Rate</th>
+                <th style="padding: ${cellPad}; width: 102px; text-align: right; font-size: ${isA5 ? '8.5px' : '10px'}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -770,57 +1165,47 @@ export function printInvoiceDocument({
             </tbody>
           </table>
 
-          <!-- Financial Breakdown & Bank Details -->
-          <table class="totals-table" style="margin-top: 10px;">
+          <!-- 4. TERMS & CONDITIONS + PRICING SUMMARY -->
+          <table class="no-break" style="width: 100%; border-collapse: collapse; margin-top: ${isA5 ? '10px' : '14px'};">
             <tr>
-              <td style="vertical-align: top; width: 50%; padding-right: 20px;">
-                ${bankDetails ? `
-                  <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; font-size: 11px; color: #475569;">
-                    <div style="font-weight: 800; color: #334155; text-transform: uppercase; font-size: 10px; margin-bottom: 4px;">Bank Account Details:</div>
-                    <div style="white-space: pre-line; line-height: 1.5;">${bankDetails}</div>
-                  </div>
-                ` : ''}
-                
-                ${!isSettled && upi ? `
-                  <div style="margin-top: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px; display: flex; align-items: center; gap: 10px;">
-                    <div>
-                      <div style="font-weight: 800; font-size: 11px; color: #1e40af; text-transform: uppercase;">UPI Quick Pay</div>
-                      <div style="font-size: 11px; color: #1e3a8a; font-weight: 700; font-family: monospace;">UPI ID: ${upi}</div>
-                    </div>
-                  </div>
-                ` : ''}
+              <td style="vertical-align: top; width: 52%; padding-right: ${isA5 ? '10px' : '16px'};">
+                <div style="border: 1px solid #e2e8f0; border-radius: 6px; padding: ${isA5 ? '8px 10px' : '10px 12px'}; background: #ffffff;">
+                  <div style="font-size: ${isA5 ? '9px' : '10px'}; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.5px;">Terms &amp; Conditions</div>
+                  <ul style="margin: 5px 0 0 0; padding-left: 0; list-style: none; font-size: ${isA5 ? '9px' : '10px'}; color: #475569; line-height: 1.45;">
+                    ${termsHtml}
+                  </ul>
+                </div>
               </td>
-
-              <td style="vertical-align: top; width: 50%;">
-                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 12px;">
-                  <table style="width: 100%; border-collapse: collapse; line-height: 1.8;">
+              <td style="vertical-align: top; width: 48%;">
+                <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: ${isA5 ? '8px 10px' : '10px 14px'}; background: #f8fafc;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: ${isA5 ? '10px' : '11.5px'}; line-height: 1.7;">
                     <tr>
                       <td style="color: #64748b;">Subtotal:</td>
-                      <td style="text-align: right; font-weight: 600; font-family: monospace;">₹${(invoice.subtotal || 0).toLocaleString('en-IN')}</td>
-                    </tr>
-                    ${(invoice.discount || 0) > 0 ? `
-                      <tr>
-                        <td style="color: #e11d48;">Discount:</td>
-                        <td style="text-align: right; font-weight: 600; color: #e11d48; font-family: monospace;">-₹${invoice.discount.toLocaleString('en-IN')}</td>
-                      </tr>
-                    ` : ''}
-                    ${(invoice.tax || 0) > 0 ? `
-                      <tr>
-                        <td style="color: #64748b;">CGST/SGST (18%):</td>
-                        <td style="text-align: right; font-weight: 600; font-family: monospace;">₹${invoice.tax.toLocaleString('en-IN')}</td>
-                      </tr>
-                    ` : ''}
-                    <tr style="border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; font-size: 14px;">
-                      <td style="padding: 6px 0; font-weight: 800; color: #0f172a;">Grand Total:</td>
-                      <td style="padding: 6px 0; text-align: right; font-weight: 900; color: #0f172a; font-family: monospace;">₹${(invoice.grandTotal || 0).toLocaleString('en-IN')}</td>
+                      <td style="text-align: right; font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, monospace;">${formatInr(data.subtotal)}</td>
                     </tr>
                     <tr>
-                      <td style="padding-top: 4px; color: #16a34a; font-weight: 700;">Paid Amount:</td>
-                      <td style="padding-top: 4px; text-align: right; font-weight: 800; color: #16a34a; font-family: monospace;">₹${(invoice.paidAmount || 0).toLocaleString('en-IN')}</td>
+                      <td style="color: ${data.discount > 0 ? '#be123c' : '#64748b'};">Discount:</td>
+                      <td style="text-align: right; font-weight: 600; color: ${data.discount > 0 ? '#be123c' : '#475569'}; font-family: ui-monospace, SFMono-Regular, monospace;">${data.discount > 0 ? '-' : ''}${formatInr(data.discount)}</td>
                     </tr>
                     <tr>
-                      <td style="font-weight: 800; color: ${outstanding > 0 ? '#e11d48' : '#16a34a'};">Payable Due:</td>
-                      <td style="text-align: right; font-weight: 900; font-size: 13px; color: ${outstanding > 0 ? '#e11d48' : '#16a34a'}; font-family: monospace;">₹${outstanding.toLocaleString('en-IN')}</td>
+                      <td style="color: #64748b;">GST Rate:</td>
+                      <td style="text-align: right; font-weight: 600; color: #334155; font-family: ui-monospace, SFMono-Regular, monospace;">${data.gstRate}%</td>
+                    </tr>
+                    <tr>
+                      <td style="color: #64748b;">GST Amount:</td>
+                      <td style="text-align: right; font-weight: 600; color: #0f172a; font-family: ui-monospace, SFMono-Regular, monospace;">${formatInr(data.gstAmount)}</td>
+                    </tr>
+                    <tr style="border-top: 1.5px solid #94a3b8; border-bottom: 1px solid #cbd5e1;">
+                      <td style="padding: 5px 0; font-weight: 800; font-size: ${isA5 ? '11.5px' : '13.5px'}; color: #0f172a;">Grand Total:</td>
+                      <td style="padding: 5px 0; text-align: right; font-weight: 900; font-size: ${isA5 ? '11.5px' : '13.5px'}; color: #0f172a; font-family: ui-monospace, SFMono-Regular, monospace;">${formatInr(data.grandTotal)}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding-top: 4px; color: #15803d; font-weight: 700;">Amount Paid:</td>
+                      <td style="padding-top: 4px; text-align: right; font-weight: 800; color: #15803d; font-family: ui-monospace, SFMono-Regular, monospace;">${formatInr(data.paidAmount)}</td>
+                    </tr>
+                    <tr>
+                      <td style="font-weight: 800; color: ${data.balanceDue > 0 ? '#be123c' : '#15803d'};">Balance Due:</td>
+                      <td style="text-align: right; font-weight: 900; font-size: ${isA5 ? '11px' : '13px'}; color: ${data.balanceDue > 0 ? '#be123c' : '#15803d'}; font-family: ui-monospace, SFMono-Regular, monospace;">${formatInr(data.balanceDue)}</td>
                     </tr>
                   </table>
                 </div>
@@ -828,30 +1213,24 @@ export function printInvoiceDocument({
             </tr>
           </table>
 
-          <!-- Terms & Signatures -->
-          <table class="footer-table" style="margin-top: 24px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
+          <!-- 5. PAYMENT DETAILS FOOTER -->
+          <table class="no-break" style="width: 100%; border-collapse: collapse; margin-top: ${isA5 ? '10px' : '14px'}; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc;">
             <tr>
-              <td style="vertical-align: top; width: 55%; padding-right: 20px;">
-                <div style="font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase;">Terms & Conditions:</div>
-                <ul style="margin: 4px 0 0 0; padding-left: 14px; font-size: 10px; color: #64748b; line-height: 1.4;">
-                  ${termsHtml}
-                </ul>
-              </td>
-              <td style="vertical-align: bottom; width: 45%;">
-                <table style="width: 100%; text-align: center;">
+              <td style="vertical-align: top; padding: ${isA5 ? '8px 10px' : '10px 14px'};">
+                <div style="font-size: ${isA5 ? '8.5px' : '9.5px'}; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 4px;">Payment Details</div>
+                <table style="width: 100%; border-collapse: collapse;">
                   <tr>
-                    <td style="width: 45%; vertical-align: bottom; padding: 0 10px;">
-                      <div style="height: 36px; border-bottom: 1px solid #94a3b8;"></div>
-                      <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-top: 4px;">Customer Signature</div>
-                    </td>
-                    <td style="width: 55%; vertical-align: bottom; padding: 0 10px;">
-                      <div style="height: 36px; display: flex; align-items: flex-end; justify-content: center;">
-                        ${sigImg ? `<img src="${sigImg}" alt="Sign" style="max-height: 36px; max-width: 100%; object-fit: contain;" />` : `<div style="font-style: italic; font-weight: 700; color: #334155;">${authSig}</div>`}
-                      </div>
-                      <div style="border-top: 1px solid #94a3b8; padding-top: 4px;">
-                        <div style="font-size: 10px; font-weight: 800; color: #0f172a; text-transform: uppercase;">Authorized Signatory</div>
-                        <div style="font-size: 9px; color: #64748b;">For ${bName}</div>
-                      </div>
+                    ${
+                      qrDataUrl && !data.isSettled
+                        ? `<td style="width: ${isA5 ? '58px' : '72px'}; vertical-align: top; padding-right: 10px;">
+                            <img src="${qrDataUrl}" alt="UPI QR" style="height: ${isA5 ? '52px' : '64px'}; width: ${isA5 ? '52px' : '64px'}; object-fit: contain; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 2px;" />
+                          </td>`
+                        : ''
+                    }
+                    <td style="vertical-align: top; font-size: ${isA5 ? '9px' : '10.5px'}; color: #334155; line-height: 1.5;">
+                      <div><strong>UPI ID:</strong> <span style="font-family: ui-monospace, SFMono-Regular, monospace; color: #0f172a;">${escapeHtml(data.upiId || 'Not configured')}</span></div>
+                      <div style="margin-top: 2px;"><strong>Bank Account Details:</strong> ${data.bankDetails ? `<span style="white-space: pre-line;">${escapeHtml(data.bankDetails)}</span>` : '<span style="color: #64748b;">Not configured</span>'}</div>
+                      ${data.ifscCode ? `<div style="margin-top: 2px;"><strong>IFSC Code:</strong> <span style="font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; color: #0f172a;">${escapeHtml(data.ifscCode)}</span></div>` : ''}
                     </td>
                   </tr>
                 </table>
@@ -859,17 +1238,49 @@ export function printInvoiceDocument({
             </tr>
           </table>
 
-          <!-- Footer brand note -->
-          <div style="margin-top: 20px; border-top: 1px dashed #cbd5e1; padding-top: 8px; text-align: center;">
-            ${invoiceFooter ? `<div style="font-size: 10px; color: #64748b; font-style: italic; text-transform: uppercase; margin-bottom: 2px;">${invoiceFooter}</div>` : ''}
-            <div style="font-size: 9px; color: #94a3b8; font-weight: 600; letter-spacing: 0.5px;">Powered by LensMaster Studio ERP</div>
-          </div>
+          <!-- 6. SIGNATURES FOOTER (Customer Signature & Authorized Signatory) -->
+          <table class="no-break" style="width: 100%; border-collapse: collapse; margin-top: ${isA5 ? '10px' : '14px'}; border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff;">
+            <tr>
+              <td style="vertical-align: bottom; width: 50%; padding: ${isA5 ? '10px 14px' : '12px 20px'}; text-align: center;">
+                <div style="height: ${isA5 ? '30px' : '42px'};"></div>
+                <div style="border-top: 1px solid #94a3b8; padding-top: 4px;">
+                  <div style="font-size: ${isA5 ? '8.5px' : '9.5px'}; font-weight: 800; color: #0f172a; text-transform: uppercase;">Customer Signature</div>
+                  <div style="font-size: ${isA5 ? '8px' : '9px'}; color: #64748b;">${escapeHtml(data.customerName)}</div>
+                </div>
+              </td>
+              <td style="vertical-align: bottom; width: 50%; padding: ${isA5 ? '10px 14px' : '12px 20px'}; text-align: center;">
+                <div style="height: ${isA5 ? '30px' : '42px'}; display: flex; align-items: flex-end; justify-content: center;">
+                  ${
+                    data.showSignature && data.signatureImage
+                      ? `<img src="${escapeHtml(data.signatureImage)}" alt="Signature" style="max-height: ${isA5 ? '30px' : '40px'}; max-width: 100%; object-fit: contain;" />`
+                      : `<div style="font-style: italic; font-weight: 700; color: #334155; font-size: ${isA5 ? '10px' : '12px'};">${escapeHtml(data.authorizedSignatory)}</div>`
+                  }
+                </div>
+                <div style="border-top: 1px solid #94a3b8; padding-top: 4px;">
+                  <div style="font-size: ${isA5 ? '8.5px' : '9.5px'}; font-weight: 800; color: #0f172a; text-transform: uppercase;">Authorized Signatory</div>
+                  <div style="font-size: ${isA5 ? '8px' : '9px'}; color: #64748b;">For ${escapeHtml(data.studioName)}</div>
+                </div>
+              </td>
+            </tr>
+          </table>
         </div>
-      </body>
-    </html>
   `;
 
-  printHtmlDocument(html, `Invoice_${invoice.invoiceNumber}`);
+  const pageStyleCss = `
+    @media print {
+      @page {
+        size: ${paperSize} portrait;
+        margin: ${pageMargin};
+      }
+      #lensmaster-print-root * {
+        box-sizing: border-box;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+  `;
+
+  printDirectRootHtml(sheetHtml, pageStyleCss, `${data.invoiceTitle}-${data.invoiceNumber}`);
 }
 
 export interface PrintQuotationParams {

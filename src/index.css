@@ -89,9 +89,10 @@ h1, h2, h3, h4, h5, h6 {
     transform: none !important;
   }
 
-  /* Ensure the active printable invoice or quotation document is visible and fills the A4 sheet cleanly */
+  /* Ensure the active printable invoice or quotation document is visible and fills the A4/A5 sheet cleanly */
   #quotation-preview-doc,
   #invoice-preview-doc,
+  #order-invoice-preview-doc,
   .printable-area,
   #printableInvoice,
   #printableJobCard {
@@ -112,6 +113,7 @@ h1, h2, h3, h4, h5, h6 {
 
   #quotation-preview-doc *,
   #invoice-preview-doc *,
+  #order-invoice-preview-doc *,
   .printable-area *,
   #printableInvoice *,
   #printableJobCard * {
@@ -135,4 +137,33 @@ h1, h2, h3, h4, h5, h6 {
   img {
     max-width: 100% !important;
   }
+
+  /* Direct synchronous print container overrides */
+  body.lensmaster-print-active > *:not(#lensmaster-print-root):not(#lensmaster-print-page-style) {
+    display: none !important;
+  }
+
+  body.lensmaster-print-active {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.lensmaster-print-active #lensmaster-print-root {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body.lensmaster-print-active #lensmaster-print-root * {
+    visibility: visible !important;
+  }
+}
+
+#lensmaster-print-root {
+  display: none;
 }

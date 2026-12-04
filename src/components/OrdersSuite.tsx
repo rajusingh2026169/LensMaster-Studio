@@ -31,10 +31,11 @@ import {
   Receipt
 } from 'lucide-react';
 import { Booking, WorkOrder, Customer, Team, Employee, Invoice } from '../types';
-import { downloadElementAsPDF, printElement } from '../utils/printPdfUtils';
+import { downloadElementAsPDF, InvoicePaperSize, printInvoiceDocument } from '../utils/printPdfUtils';
 import { useToast } from './Toast';
 import { motion, AnimatePresence } from 'motion/react';
 import Invoices from './Invoices';
+import InvoiceDocumentView from './InvoiceDocumentView';
 
 interface OrdersSuiteProps {
   bookings: Booking[];
@@ -87,6 +88,7 @@ export default function OrdersSuite({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedBookingForInvoice, setSelectedBookingForInvoice] = useState<Booking | null>(null);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [orderPaperSize, setOrderPaperSize] = useState<InvoicePaperSize>('A4');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -124,71 +126,102 @@ export default function OrdersSuite({
     });
   }, [bookings, searchTerm, statusFilter]);
 
-  // Studio metadata for invoices
+  // Dynamic studio metadata for WhatsApp / clipboard summaries (zero hardcoded dummy defaults)
   const studioData = useMemo(() => {
-    const bName = studioSettings?.businessName || studioProfile?.businessName || studioSettings?.studioName || studioProfile?.studioName || 'Dazz Photography Studio';
-    const logo = studioSettings?.studioLogo || studioProfile?.studioLogo || '';
-    const owner = studioSettings?.ownerName || studioProfile?.ownerName || 'Studio Manager';
-    const mobile = studioSettings?.mobileNumber || studioProfile?.mobileNumber || '9876543210';
-    const bEmail = studioSettings?.email || studioProfile?.email || 'contact@dazzphotography.com';
-    const bAddress = studioSettings?.address || studioProfile?.address || 'Khaga, Fatehpur, Uttar Pradesh - 212655';
-    const gst = studioSettings?.gstNumber || studioProfile?.gstNumber || '09AAAAA0000A1Z5';
-    const panVal = studioSettings?.pan || '';
-    const upi = studioSettings?.upiId || 'dazzphotography@upi';
-    const rawTerms = studioSettings?.terms || '1. All disputes are subject to local jurisdiction.\n2. 50% advance required for booking confirmation.\n3. Goods & prints once approved cannot be returned.\n4. Balance due payable before final delivery of photo albums/media.';
-    const termsArray = rawTerms.split('\n').filter((t: string) => t.trim());
-    const authSig = studioSettings?.authorizedSignatory || owner;
-    const invoiceFooter = studioSettings?.invoiceFooter || 'Thank you for choosing us to capture your special moments!';
-
-    return {
-      bName,
-      logo,
-      owner,
-      mobile,
-      bEmail,
-      bAddress,
-      gst,
-      panVal,
-      upi,
-      termsArray,
-      authSig,
-      invoiceFooter
-    };
+    const bName = studioSettings?.businessName || studioProfile?.businessName || studioSettings?.studioName || studioProfile?.studioName || 'Studio';
+    const mobile = studioSettings?.mobileNumber || studioProfile?.mobileNumber || studioSettings?.phone || studioProfile?.phone || '';
+    const upi = (studioSettings?.upiId || studioProfile?.upiId || '').trim();
+    return { bName, mobile, upi };
   }, [studioProfile, studioSettings]);
 
-  // Handle Print Action for an Order / Booking
+  const bookingToInvoicePayload = (booking: Booking) => {
+    const linkedInvoice = invoices.find((inv) => inv.bookingId === booking.id);
+    if (linkedInvoice) {
+      return linkedInvoice;
+    }
+    const total = Number(booking.totalAmount) || 0;
+    const advance = Number(booking.advancePaid) || 0;
+    const balance = Math.max(0, total - advance);
+    const serviceTitle =
+      booking.subType ||
+      booking.requirements?.eventType ||
+      (booking.jobType === 'printing_press' ? 'Printing Press Service' : 'Photography Service');
+    const serviceDesc = booking.description
+      ? `${serviceTitle} — ${booking.description}`
+      : serviceTitle;
+
+    return {
+      id: `ORD-${booking.id}`,
+      studioId: (booking as any).studioId || studioProfile?.id || studioSettings?.studioId || '',
+      bookingId: booking.id,
+      customerId: booking.customerId,
+      customerName: booking.customerName,
+      invoiceNumber: `INV-${booking.id.slice(0, 6).toUpperCase()}`,
+      invoiceDate: booking.bookingDate || new Date().toISOString().split('T')[0],
+      dueDate: booking.deliveryDate || booking.bookingDate || new Date().toISOString().split('T')[0],
+      items: [
+        {
+          id: '1',
+          description: serviceDesc,
+          rate: total,
+          qty: 1,
+          total,
+        },
+      ],
+      subtotal: total,
+      discount: 0,
+      tax: 0,
+      gstRate: 0,
+      grandTotal: total,
+      paidAmount: advance,
+      paymentStatus: balance <= 0 ? 'paid' : advance > 0 ? 'partially_paid' : 'unpaid',
+      paymentMethod: studioData.upi ? 'upi' : 'cash',
+      paymentTerms:
+        balance <= 0
+          ? 'Paid in Full'
+          : booking.deliveryDate
+          ? `Balance due by ${booking.deliveryDate}`
+          : 'Due on Delivery',
+    };
+  };
+
+  // Handle Print Action for an Order / Booking - opens preview and synchronously triggers native print dialog
   const handlePrintOrderInvoice = (booking: Booking) => {
+    const customer = customers.find((c) => c.id === booking.customerId);
+    const invoicePayload = bookingToInvoicePayload(booking);
     setSelectedBookingForInvoice(booking);
-    // Allow DOM to update if modal is opening or use hidden printable element
-    setTimeout(() => {
-      const elementId = `order-printable-invoice-${booking.id}`;
-      const printed = printElement(elementId, `Invoice_${booking.customerName}_${booking.id.slice(0, 6)}`);
-      if (printed) {
-        showSuccess(`Printing invoice for ${booking.customerName}`);
-      } else {
-        // If hidden element not found, open modal for direct printing
-        setIsInvoiceModalOpen(true);
-      }
-    }, 150);
+    setIsInvoiceModalOpen(true);
+    printInvoiceDocument({
+      invoice: invoicePayload,
+      studioProfile,
+      studioSettings,
+      customer,
+      booking,
+      paperSize: orderPaperSize,
+    });
   };
 
   // Handle Download PDF Action for an Order / Booking
   const handleDownloadOrderPDF = async (booking: Booking) => {
+    if (isDownloadingPdf) return;
+    const isAlreadyOpen = isInvoiceModalOpen && selectedBookingForInvoice?.id === booking.id;
     setSelectedBookingForInvoice(booking);
+    setIsInvoiceModalOpen(true);
     setIsDownloadingPdf(true);
     try {
-      const elementId = `order-printable-invoice-${booking.id}`;
+      await new Promise((res) => setTimeout(res, isAlreadyOpen ? 80 : 250));
+      const invoicePayload = bookingToInvoicePayload(booking);
       const safeName = booking.customerName.replace(/[^a-zA-Z0-9]/g, '_');
-      const invoiceNo = `INV-${booking.id.slice(0, 6).toUpperCase()}`;
-      
+
       const success = await downloadElementAsPDF({
-        elementId,
-        filename: `Invoice_${safeName}_${invoiceNo}.pdf`,
-        orientation: 'portrait'
+        elementId: 'order-invoice-preview-doc',
+        filename: `Invoice_${safeName}_${invoicePayload.invoiceNumber}_${orderPaperSize}.pdf`,
+        orientation: 'portrait',
+        format: orderPaperSize.toLowerCase() as 'a4' | 'a5',
       });
 
       if (success) {
-        showSuccess(`Downloaded Invoice for ${booking.customerName}`);
+        showSuccess(`Downloaded ${orderPaperSize} PDF Invoice for ${booking.customerName}`);
       } else {
         showError('Could not generate PDF. Please try the Print option.');
       }
@@ -201,10 +234,11 @@ export default function OrdersSuite({
 
   // Handle Share WhatsApp Action
   const handleShareWhatsApp = (booking: Booking) => {
-    const total = booking.totalAmount || 0;
-    const advance = booking.advancePaid || 0;
+    const invoicePayload = bookingToInvoicePayload(booking);
+    const total = invoicePayload.grandTotal || 0;
+    const advance = invoicePayload.paidAmount || 0;
     const balance = Math.max(0, total - advance);
-    const invoiceNo = `INV-${booking.id.slice(0, 6).toUpperCase()}`;
+    const invoiceNo = invoicePayload.invoiceNumber;
     const cleanPhone = (booking.customerPhone || '').replace(/[^0-9]/g, '');
 
     const message = 
@@ -215,16 +249,13 @@ export default function OrdersSuite({
 📄 *Invoice No:* ${invoiceNo}
 📅 *Event/Job Date:* ${booking.bookingDate || 'N/A'}
 🎯 *Service:* ${booking.subType || booking.requirements?.eventType || 'Photography Shoot'}
-📍 *Location:* ${booking.requirements?.venue || 'Studio'}
-
+${booking.requirements?.venue ? `📍 *Location:* ${booking.requirements.venue}\n` : ''}
 💰 *Total Amount:* ₹${total.toLocaleString('en-IN')}
 ✅ *Advance Paid:* ₹${advance.toLocaleString('en-IN')}
 ⚠️ *Balance Due:* ₹${balance.toLocaleString('en-IN')}
 📊 *Status:* ${(booking.status || 'Pending').toUpperCase()}
 
-💳 *UPI Payment:* ${studioData.upi}
-📞 *Helpline:* ${studioData.mobile}
-━━━━━━━━━━━━━━━━━━━━━━━━
+${studioData.upi ? `💳 *UPI Payment:* ${studioData.upi}\n` : ''}${studioData.mobile ? `📞 *Helpline:* ${studioData.mobile}\n` : ''}━━━━━━━━━━━━━━━━━━━━━━━━
 ✨ _Thank you for your business! Have a wonderful day._`;
 
     const encodedText = encodeURIComponent(message);
@@ -238,23 +269,25 @@ export default function OrdersSuite({
 
   // Handle Copy Invoice Details
   const handleCopyInvoiceDetails = (booking: Booking) => {
-    const total = booking.totalAmount || 0;
-    const advance = booking.advancePaid || 0;
+    const invoicePayload = bookingToInvoicePayload(booking);
+    const total = invoicePayload.grandTotal || 0;
+    const advance = invoicePayload.paidAmount || 0;
     const balance = Math.max(0, total - advance);
-    const invoiceNo = `INV-${booking.id.slice(0, 6).toUpperCase()}`;
+    const invoiceNo = invoicePayload.invoiceNumber;
 
-    const text = 
-`Invoice No: ${invoiceNo}
-Customer: ${booking.customerName} (${booking.customerPhone || 'N/A'})
-Service: ${booking.subType || booking.requirements?.eventType || 'Photography'}
-Date: ${booking.bookingDate || 'N/A'}
-Total Amount: ₹${total.toLocaleString('en-IN')}
-Advance Paid: ₹${advance.toLocaleString('en-IN')}
-Balance Due: ₹${balance.toLocaleString('en-IN')}
-UPI ID: ${studioData.upi}
-Studio: ${studioData.bName}`;
+    const lines = [
+      `Invoice No: ${invoiceNo}`,
+      `Customer: ${booking.customerName}${booking.customerPhone ? ` (${booking.customerPhone})` : ''}`,
+      `Service: ${booking.subType || booking.requirements?.eventType || 'Photography'}`,
+      `Date: ${booking.bookingDate || 'N/A'}`,
+      `Total Amount: ₹${total.toLocaleString('en-IN')}`,
+      `Advance Paid: ₹${advance.toLocaleString('en-IN')}`,
+      `Balance Due: ₹${balance.toLocaleString('en-IN')}`,
+      studioData.upi ? `UPI ID: ${studioData.upi}` : '',
+      `Studio: ${studioData.bName}`,
+    ].filter(Boolean);
 
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(lines.join('\n'));
     setCopiedId(booking.id);
     showSuccess('Invoice summary copied to clipboard!');
     setTimeout(() => setCopiedId(null), 2500);
@@ -698,178 +731,11 @@ Studio: ${studioData.bName}`;
         </div>
       )}
 
-      {/* Hidden printable elements for all bookings to enable instant PDF download / print */}
-      <div className="hidden">
-        {bookings.map(b => {
-          const total = b.totalAmount || 0;
-          const advance = b.advancePaid || 0;
-          const balance = Math.max(0, total - advance);
-          const invoiceNo = `INV-${b.id.slice(0, 6).toUpperCase()}`;
-          const isSettled = balance <= 0;
-          const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=${studioData.upi}&pn=${encodeURIComponent(studioData.bName)}&am=${balance}&cu=INR`)}`;
-
-          return (
-            <div
-              key={b.id}
-              id={`order-printable-invoice-${b.id}`}
-              className="p-8 bg-white font-sans text-gray-900 invoice-container"
-              style={{ width: '190mm', minHeight: 'auto', boxSizing: 'border-box' }}
-            >
-              {/* Header */}
-              <div className="flex justify-between items-start border-b border-gray-200 pb-5">
-                <div className="flex gap-4 items-start">
-                  {studioData.logo ? (
-                    <img src={studioData.logo} alt="Logo" className="h-16 w-16 rounded-xl object-cover border border-gray-100" referrerPolicy="no-referrer" />
-                  ) : (
-                    <div className="h-16 w-16 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-2xl border border-gray-100">
-                      {studioData.bName.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div>
-                    <h1 className="text-xl font-bold tracking-tight text-gray-900 uppercase">{studioData.bName}</h1>
-                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mt-0.5">Proprietor: {studioData.owner}</p>
-                    <p className="text-xs text-gray-500 mt-1 max-w-xs leading-relaxed">{studioData.bAddress}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      Call: {studioData.mobile} | Email: {studioData.bEmail}
-                    </p>
-                    {studioData.gst && (
-                      <p className="text-[10px] font-bold text-gray-600 tracking-wider uppercase mt-1">
-                        GSTIN: {studioData.gst}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="text-right flex flex-col items-end space-y-2">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-xl font-bold text-gray-800 tracking-wider">TAX INVOICE</h2>
-                    <span className={`px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-widest rounded border ${
-                      isSettled ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'
-                    }`}>
-                      {isSettled ? 'PAID' : 'PARTIALLY PAID'}
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-500 space-y-0.5">
-                    <p>Bill No: <span className="font-semibold text-gray-800">{invoiceNo}</span></p>
-                    <p>Date: <span className="font-semibold text-gray-800">{b.bookingDate || new Date().toISOString().split('T')[0]}</span></p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Billed To */}
-              <div className="my-6 grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <h4 className="font-bold uppercase tracking-wider text-gray-400 text-[10px]">BILLED TO (ग्राहक विवरण):</h4>
-                  <p className="text-sm font-bold text-gray-900 mt-1">{b.customerName}</p>
-                  <p className="text-gray-600 mt-0.5">Phone: {b.customerPhone || 'N/A'}</p>
-                  {b.requirements?.venue && (
-                    <p className="text-gray-600 mt-0.5">Event Venue: {b.requirements.venue}</p>
-                  )}
-                </div>
-                <div className="text-right">
-                  <h4 className="font-bold uppercase tracking-wider text-gray-400 text-[10px]">ORDER / SHOOT DETAILS:</h4>
-                  <p className="text-gray-600 mt-1">Department: <span className="font-semibold text-blue-600 uppercase">{b.jobType === 'printing_press' ? 'Printing Press' : 'Studio Photography'}</span></p>
-                  <p className="text-gray-600">Event Date: <span className="font-semibold text-gray-900">{b.bookingDate || 'N/A'}</span></p>
-                </div>
-              </div>
-
-              {/* Items Table */}
-              <table className="min-w-full divide-y divide-gray-200 text-left border border-gray-100 rounded-lg overflow-hidden text-xs">
-                <thead className="bg-gray-50">
-                  <tr className="text-[10px] font-bold uppercase tracking-wider text-gray-600">
-                    <th className="px-3 py-2">#</th>
-                    <th className="px-3 py-2">Description of Service & Deliverables</th>
-                    <th className="px-3 py-2 text-right">Rate</th>
-                    <th className="px-3 py-2 text-center">Qty</th>
-                    <th className="px-3 py-2 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 bg-white">
-                  <tr>
-                    <td className="px-3 py-3 text-gray-400">1</td>
-                    <td className="px-3 py-3">
-                      <p className="font-bold text-gray-900">{b.subType || b.requirements?.eventType || 'Photography Service'}</p>
-                      <p className="text-[10px] text-gray-500">{b.description || 'High Resolution Photography, Editing & Album Production'}</p>
-                    </td>
-                    <td className="px-3 py-3 text-right">₹{total.toLocaleString('en-IN')}</td>
-                    <td className="px-3 py-3 text-center">1</td>
-                    <td className="px-3 py-3 text-right font-bold text-gray-900">₹{total.toLocaleString('en-IN')}</td>
-                  </tr>
-                </tbody>
-              </table>
-
-              {/* Summary Calculations */}
-              <div className="mt-6 flex justify-between items-start text-xs">
-                <div className="w-60">
-                  {!isSettled ? (
-                    <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 flex items-center gap-3">
-                      <img src={qrSrc} alt="UPI QR" className="h-14 w-14 object-contain bg-white p-0.5 rounded border border-gray-200" referrerPolicy="no-referrer" />
-                      <div>
-                        <p className="text-[10px] font-bold text-gray-700 uppercase">Scan to Pay Due</p>
-                        <p className="text-[10px] font-mono text-gray-600">{studioData.upi}</p>
-                        <p className="text-[10px] font-bold text-rose-600 mt-0.5">₹{balance.toLocaleString('en-IN')}</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
-                      <p className="text-[11px] font-bold text-emerald-800 uppercase">✔ Bill Settled in Full</p>
-                      <p className="text-[10px] text-emerald-700">Thank you for your business!</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="w-64 space-y-1.5">
-                  <div className="flex justify-between text-gray-600">
-                    <span>Subtotal:</span>
-                    <span>₹{total.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="flex justify-between border-t border-gray-200 pt-1 font-bold text-gray-900 text-sm">
-                    <span>Grand Total:</span>
-                    <span>₹{total.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="flex justify-between text-emerald-600 font-bold">
-                    <span>Advance Received:</span>
-                    <span>₹{advance.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className={`flex justify-between border-t border-gray-100 pt-1 font-extrabold ${balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                    <span>Balance Due:</span>
-                    <span>₹{balance.toLocaleString('en-IN')}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Terms & Signatures */}
-              <div className="mt-8 border-t border-gray-100 pt-4 flex justify-between items-end text-[10px]">
-                <div className="text-gray-400 max-w-sm">
-                  <p className="font-bold text-gray-500 uppercase tracking-wider">Terms & Conditions:</p>
-                  <ul className="list-decimal pl-3.5 space-y-0.5 mt-0.5">
-                    {studioData.termsArray.map((t: string, idx: number) => (
-                      <li key={idx}>{t}</li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] font-bold text-gray-800">{studioData.authSig}</p>
-                  <p className="text-[9px] text-gray-500 uppercase tracking-wider font-semibold">Authorized Signatory</p>
-                  <p className="text-[8px] text-gray-400 uppercase">For {studioData.bName}</p>
-                </div>
-              </div>
-
-              {studioData.invoiceFooter && (
-                <div className="mt-6 border-t border-dashed border-gray-200 pt-3 text-center">
-                  <p className="text-[9px] text-gray-400 font-medium tracking-wide italic">{studioData.invoiceFooter}</p>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Interactive Invoice Modal (Full Screen / Centered) */}
+      {/* Interactive Invoice Preview Modal (Full Screen / Centered) */}
       <AnimatePresence>
         {isInvoiceModalOpen && selectedBookingForInvoice && (
           <div 
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs cursor-pointer"
+            className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto print:bg-transparent print:p-0 print:static"
             onClick={(e) => {
               if (e.target === e.currentTarget) {
                 setIsInvoiceModalOpen(false);
@@ -877,160 +743,110 @@ Studio: ${studioData.bName}`;
             }}
           >
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-3xl overflow-y-auto max-h-[90vh] rounded-2xl border border-gray-100 bg-white p-6 shadow-2xl cursor-default space-y-4"
+              initial={{ scale: 0.96, opacity: 0, y: 8 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.96, opacity: 0, y: 8 }}
+              transition={{ duration: 0.18 }}
+              className="w-full max-w-4xl max-h-[94vh] flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-2xl overflow-hidden cursor-default my-auto print:max-h-none print:shadow-none print:border-none"
             >
               {/* Modal Top Header & Actions Toolbar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-5 py-3.5 shrink-0 print:hidden">
                 <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">
-                    Invoice: INV-{selectedBookingForInvoice.id.slice(0, 6).toUpperCase()}
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">
+                    Invoice Preview: {bookingToInvoicePayload(selectedBookingForInvoice).invoiceNumber}
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    Client: <span className="font-bold text-slate-800">{selectedBookingForInvoice.customerName}</span> ({selectedBookingForInvoice.customerPhone})
+                    Client: <span className="font-bold text-slate-800">{selectedBookingForInvoice.customerName}</span>
+                    {selectedBookingForInvoice.customerPhone ? ` (${selectedBookingForInvoice.customerPhone})` : ''}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  {/* 🖨️ Print */}
+                  {/* Paper Size Selector (A4 / A5) */}
+                  <div className="inline-flex items-center rounded-xl bg-slate-200/70 p-0.5 border border-slate-200" role="group" aria-label="Paper Size">
+                    <button
+                      type="button"
+                      onClick={() => setOrderPaperSize('A4')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                        orderPaperSize === 'A4'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      A4
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrderPaperSize('A5')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                        orderPaperSize === 'A5'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      A5
+                    </button>
+                  </div>
+
+                  {/* Print */}
                   <button
                     onClick={() => handlePrintOrderInvoice(selectedBookingForInvoice)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm active:scale-95"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm active:scale-95"
                   >
                     <Printer className="h-4 w-4" />
-                    Print Invoice
+                    Print ({orderPaperSize})
                   </button>
 
-                  {/* 📥 Download PDF */}
+                  {/* Download PDF */}
                   <button
                     onClick={() => handleDownloadOrderPDF(selectedBookingForInvoice)}
                     disabled={isDownloadingPdf}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm active:scale-95 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm active:scale-95 disabled:opacity-50"
                   >
                     <Download className="h-4 w-4" />
-                    Download PDF
+                    {isDownloadingPdf ? 'Saving...' : `PDF (${orderPaperSize})`}
                   </button>
 
-                  {/* 📲 WhatsApp Share */}
+                  {/* WhatsApp Share */}
                   <button
                     onClick={() => handleShareWhatsApp(selectedBookingForInvoice)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-bold transition shadow-sm active:scale-95"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-bold transition shadow-sm active:scale-95"
                   >
                     <Share2 className="h-4 w-4" />
-                    Share WhatsApp
+                    WhatsApp
                   </button>
 
-                  {/* 📋 Copy */}
+                  {/* Copy */}
                   <button
                     onClick={() => handleCopyInvoiceDetails(selectedBookingForInvoice)}
-                    className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                    className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
                     title="Copy Details"
                   >
                     {copiedId === selectedBookingForInvoice.id ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
                   </button>
 
-                  {/* ❌ Close */}
+                  {/* Close */}
                   <button
                     onClick={() => setIsInvoiceModalOpen(false)}
-                    className="p-2 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition"
+                    className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition"
+                    title="Close Preview"
                   >
                     <X className="h-5 w-5" />
                   </button>
                 </div>
               </div>
 
-              {/* Rendered Invoice Card Preview */}
-              <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl max-h-[60vh] overflow-y-auto">
-                <div className="bg-white p-6 rounded-lg shadow-xs border border-slate-200 text-gray-900 font-sans space-y-6">
-                  {/* Studio Header */}
-                  <div className="flex justify-between items-start border-b border-gray-200 pb-4">
-                    <div className="flex gap-3 items-start">
-                      {studioData.logo ? (
-                        <img src={studioData.logo} alt="Logo" className="h-12 w-12 rounded-lg object-cover border border-gray-100" referrerPolicy="no-referrer" />
-                      ) : (
-                        <div className="h-12 w-12 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg">
-                          {studioData.bName.charAt(0)}
-                        </div>
-                      )}
-                      <div>
-                        <h4 className="text-base font-bold uppercase tracking-tight text-gray-900">{studioData.bName}</h4>
-                        <p className="text-[11px] text-gray-500">{studioData.bAddress}</p>
-                        <p className="text-[11px] text-gray-500">Phone: {studioData.mobile}</p>
-                        {studioData.gst && <p className="text-[10px] font-bold text-gray-600 uppercase mt-0.5">GSTIN: {studioData.gst}</p>}
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <h3 className="text-base font-black text-gray-800">TAX INVOICE</h3>
-                      <p className="text-xs text-gray-500 mt-0.5">INV-{selectedBookingForInvoice.id.slice(0, 6).toUpperCase()}</p>
-                      <p className="text-xs text-gray-500">{selectedBookingForInvoice.bookingDate || 'N/A'}</p>
-                    </div>
-                  </div>
-
-                  {/* Customer Info */}
-                  <div className="grid grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <p className="font-bold text-gray-400 text-[10px] uppercase">Billed To:</p>
-                      <p className="font-bold text-gray-900 mt-0.5">{selectedBookingForInvoice.customerName}</p>
-                      <p className="text-gray-600">{selectedBookingForInvoice.customerPhone || 'N/A'}</p>
-                      {selectedBookingForInvoice.requirements?.venue && (
-                        <p className="text-gray-500 mt-0.5">Venue: {selectedBookingForInvoice.requirements.venue}</p>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-gray-400 text-[10px] uppercase">Service:</p>
-                      <p className="font-bold text-blue-600 mt-0.5">{selectedBookingForInvoice.subType || selectedBookingForInvoice.requirements?.eventType || 'Photography'}</p>
-                      <p className="text-gray-500">{selectedBookingForInvoice.jobType === 'printing_press' ? 'Printing Press Job' : 'Studio Shoot'}</p>
-                    </div>
-                  </div>
-
-                  {/* Table */}
-                  <table className="w-full text-left text-xs border border-gray-100 rounded">
-                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
-                      <tr>
-                        <th className="p-2">Description</th>
-                        <th className="p-2 text-right">Rate</th>
-                        <th className="p-2 text-center">Qty</th>
-                        <th className="p-2 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      <tr>
-                        <td className="p-2">
-                          <p className="font-bold text-gray-900">{selectedBookingForInvoice.subType || 'Photography Service'}</p>
-                          <p className="text-[10px] text-gray-500">{selectedBookingForInvoice.description || 'Deliverables & coverage'}</p>
-                        </td>
-                        <td className="p-2 text-right">₹{(selectedBookingForInvoice.totalAmount || 0).toLocaleString('en-IN')}</td>
-                        <td className="p-2 text-center">1</td>
-                        <td className="p-2 text-right font-bold text-gray-900">₹{(selectedBookingForInvoice.totalAmount || 0).toLocaleString('en-IN')}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  {/* Totals */}
-                  <div className="flex justify-between items-center text-xs pt-2 border-t border-gray-200">
-                    <div>
-                      <p className="text-[10px] font-bold text-gray-500 uppercase">UPI ID For Payment:</p>
-                      <p className="font-mono font-bold text-blue-600">{studioData.upi}</p>
-                    </div>
-                    <div className="w-48 space-y-1 text-right">
-                      <div className="flex justify-between">
-                        <span className="text-gray-500">Total:</span>
-                        <span className="font-bold">₹{(selectedBookingForInvoice.totalAmount || 0).toLocaleString('en-IN')}</span>
-                      </div>
-                      <div className="flex justify-between text-emerald-600 font-bold">
-                        <span>Advance Paid:</span>
-                        <span>₹{(selectedBookingForInvoice.advancePaid || 0).toLocaleString('en-IN')}</span>
-                      </div>
-                      <div className="flex justify-between text-rose-600 font-bold border-t border-gray-100 pt-1">
-                        <span>Balance Due:</span>
-                        <span>₹{Math.max(0, (selectedBookingForInvoice.totalAmount || 0) - (selectedBookingForInvoice.advancePaid || 0)).toLocaleString('en-IN')}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              {/* Rendered Professional Invoice Paper Sheet */}
+              <div className="flex-1 overflow-y-auto bg-slate-200/70 p-4 sm:p-6 md:p-8 flex justify-center items-start print:bg-white print:p-0 print:overflow-visible">
+                <InvoiceDocumentView
+                  id="order-invoice-preview-doc"
+                  invoice={bookingToInvoicePayload(selectedBookingForInvoice)}
+                  studioProfile={studioProfile}
+                  studioSettings={studioSettings}
+                  customer={customers.find((c) => c.id === selectedBookingForInvoice.customerId)}
+                  booking={selectedBookingForInvoice}
+                  paperSize={orderPaperSize}
+                />
               </div>
             </motion.div>
           </div>
