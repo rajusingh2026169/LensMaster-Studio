@@ -439,8 +439,28 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
       await setDoc(settingsDocRef, cleanUndefined({
         profile: updatedProfile,
         settings: updatedSettings,
-        createdAt: new Date().toISOString()
-      }));
+        updatedAt: new Date().toISOString()
+      }), { merge: true });
+
+      // Keep root studio document synchronized with Super Admin Portal (only non-restricted profile fields)
+      if (businessName.trim()) {
+        const rootStudioRef = doc(db, 'studios', studioId);
+        await setDoc(rootStudioRef, cleanUndefined({
+          studioId,
+          studioName: businessName.trim(),
+          businessName: businessName.trim(),
+          ownerName: ownerName.trim() || undefined,
+          mobileNumber: mobileNumber.trim() || undefined,
+          phone: mobileNumber.trim() || undefined,
+          email: email.trim() || undefined,
+          address: address.trim(),
+          gstNumber: gstNumber.trim(),
+          studioLogo: studioLogo,
+          updatedAt: new Date().toISOString(),
+        }), { merge: true }).catch((syncErr) => {
+          console.warn('Root studio profile sync skipped:', syncErr);
+        });
+      }
 
       showSuccess('Settings saved successfully!');
       setMessage({ type: 'success', text: 'Settings saved successfully!' });

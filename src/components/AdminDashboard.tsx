@@ -40,7 +40,7 @@ import {
   Download
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { dbAdmin, dbSystemSettings, dbPlatformPayments, DEFAULT_PLATFORM_PAYMENT_SETTINGS } from '../services/dbService';
+import { dbAdmin, dbSystemSettings, dbPlatformPayments, DEFAULT_PLATFORM_PAYMENT_SETTINGS, resolveStudioDisplayName } from '../services/dbService';
 import defaultAppLogo from '../assets/logo.jpg';
 import { sendPasswordResetEmail, getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth, firebaseConfig } from '../firebase';
@@ -267,6 +267,18 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
   useEffect(() => {
     loadAllData();
+    // Real-time listener so newly registered studios appear automatically without manual refresh
+    const unsubscribeStudios = dbAdmin.subscribeToStudios(
+      (liveStudios) => {
+        setStudios(liveStudios);
+      },
+      (err) => {
+        console.warn('Live studio listener error:', err);
+      }
+    );
+    return () => {
+      unsubscribeStudios();
+    };
   }, []);
 
   const handleSavePaymentSettings = async (e: React.FormEvent) => {
@@ -464,21 +476,29 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
     e.preventDefault();
     setFormError(null);
     setFormSuccess(null);
+
+    const updatedStudioName = (editingStudio.studioName || editingStudio.businessName || '').trim();
+    if (!updatedStudioName) {
+      setFormError('Studio Name cannot be empty.');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       await dbAdmin.updateStudioDetails(editingStudio.id, {
-        businessName: editingStudio.businessName,
-        ownerName: editingStudio.ownerName,
-        email: editingStudio.email,
-        mobileNumber: editingStudio.mobileNumber,
-        address: editingStudio.address,
+        studioName: updatedStudioName,
+        businessName: updatedStudioName,
+        ownerName: (editingStudio.ownerName || '').trim(),
+        email: (editingStudio.email || '').trim().toLowerCase(),
+        mobileNumber: (editingStudio.mobileNumber || '').trim(),
+        address: editingStudio.address || '',
         plan: editingStudio.plan,
         status: editingStudio.status,
-        isPremium: editingStudio.plan.toLowerCase().includes('premium') || editingStudio.plan.toLowerCase().includes('enterprise')
+        isPremium: (editingStudio.plan || '').toLowerCase().includes('premium') || (editingStudio.plan || '').toLowerCase().includes('enterprise')
       });
 
-      setFormSuccess(`Studio '${editingStudio.businessName}' details updated successfully.`);
+      setFormSuccess(`Studio '${updatedStudioName}' details updated successfully.`);
       setEditingStudio(null);
       await loadAllData();
     } catch (err: any) {
@@ -706,11 +726,18 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
   // Filters
   const filteredStudios = studios.filter(s => {
-    const term = studioSearch.toLowerCase();
+    const term = studioSearch.trim().toLowerCase();
+    if (!term) return true;
+    const displayName = resolveStudioDisplayName(s).toLowerCase();
     return (
+      displayName.includes(term) ||
+      (s.studioName || '').toLowerCase().includes(term) ||
       (s.businessName || '').toLowerCase().includes(term) ||
+      (s.name || '').toLowerCase().includes(term) ||
       (s.ownerName || '').toLowerCase().includes(term) ||
       (s.email || '').toLowerCase().includes(term) ||
+      (s.mobileNumber || s.phone || '').toLowerCase().includes(term) ||
+      (s.studioId || '').toLowerCase().includes(term) ||
       s.id.toLowerCase().includes(term)
     );
   });
@@ -970,49 +997,89 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         <tr className="bg-[#0c1222] border-b border-slate-800 text-slate-400 text-xs font-bold uppercase tracking-wider">
                           <th className="p-4 px-6">Studio Info</th>
                           <th className="p-4">Owner Contact</th>
+                          <th className="p-4">Registered</th>
                           <th className="p-4">Subscription Plan</th>
-                          <th className="p-4">Workspace Status</th>
+                          <th className="p-4">Subscription Status</th>
                           <th className="p-4 text-right px-6">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/60 text-sm">
                         {filteredStudios.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="p-12 text-center text-slate-500">
+                            <td colSpan={6} className="p-12 text-center text-slate-500">
                               No studio directories found matching filters.
                             </td>
                           </tr>
                         ) : (
                           filteredStudios.map((s) => {
+                            const displayName = resolveStudioDisplayName(s);
+                            const displayStudioId = s.studioId || s.id;
+                            const displayMobile = s.mobileNumber || s.phone || '';
+                            const regDateLabel = (() => {
+                              if (!s.createdAt) return '—';
+                              const d = new Date(s.createdAt);
+                              return isNaN(d.getTime())
+                                ? String(s.createdAt).slice(0, 10)
+                                : d.toLocaleDateString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  });
+                            })();
                             const isSuspended = s.status === 'suspended';
-                            const isPrem = s.isPremium || s.plan?.toLowerCase().includes('premium') || s.plan?.toLowerCase().includes('enterprise');
+                            const isPrem = s.isPremium || s.plan?.toLowerCase().includes('premium') || s.plan?.toLowerCase().includes('enterprise') || s.plan?.toLowerCase().includes('pro') || s.plan?.toLowerCase().includes('basic');
+                            const isExpired =
+                              s.subscriptionStatus === 'expired' ||
+                              (s.subscriptionExpiryDate && new Date(s.subscriptionExpiryDate).getTime() < Date.now());
+                            const subStatusLabel = isSuspended
+                              ? 'Suspended'
+                              : isExpired
+                              ? 'Expired'
+                              : s.subscriptionStatus === 'active'
+                              ? 'Active'
+                              : s.subscriptionStatus === 'pending'
+                              ? 'Pending'
+                              : isPrem
+                              ? 'Active'
+                              : 'Trial';
+                            const subStatusBadgeClass = isSuspended
+                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                              : isExpired
+                              ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                              : subStatusLabel === 'Pending'
+                              ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                              : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+
                             return (
                               <tr key={s.id} className="hover:bg-slate-800/20 group">
                                 <td className="p-4 px-6">
-                                  <p className="font-extrabold text-white group-hover:text-orange-400 transition">{s.businessName || 'No Name Studio'}</p>
-                                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">ID: {s.id}</p>
+                                  <p className="font-extrabold text-white group-hover:text-orange-400 transition">
+                                    {displayName || 'Unnamed Studio'}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">ID: {displayStudioId}</p>
                                 </td>
                                 <td className="p-4">
                                   <p className="font-semibold text-slate-300">{s.ownerName || 'N/A'}</p>
-                                  <p className="text-xs text-slate-500">{s.email || ''}</p>
-                                  {s.mobileNumber && <p className="text-xs text-slate-500 font-mono">{s.mobileNumber}</p>}
+                                  <p className="text-xs text-slate-500">{s.email || '—'}</p>
+                                  <p className="text-xs text-slate-500 font-mono">{displayMobile || '—'}</p>
+                                </td>
+                                <td className="p-4 whitespace-nowrap">
+                                  <p className="text-xs font-semibold text-slate-300">{regDateLabel}</p>
                                 </td>
                                 <td className="p-4">
                                   <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
                                     isPrem ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-slate-800 text-slate-400 border border-slate-700/20'
                                   }`}>
-                                    {isPrem ? '⭐ Premium' : 'Free Trial'}
+                                    {isPrem ? `⭐ ${s.plan || 'Premium'}` : 'Free Trial'}
                                   </span>
-                                  <p className="text-[11px] text-slate-500 mt-1 font-mono">{s.plan || 'Free Plan'}</p>
+                                  <p className="text-[11px] text-slate-500 mt-1 font-mono">{s.plan || 'Free Trial'}</p>
                                 </td>
                                 <td className="p-4">
-                                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                    isSuspended ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                                  }`}>
-                                    {isSuspended ? 'Suspended' : 'Active'}
+                                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${subStatusBadgeClass}`}>
+                                    {subStatusLabel}
                                   </span>
                                 </td>
-                                <td className="p-4 text-right px-6 space-x-2">
+                                <td className="p-4 text-right px-6 space-x-2 whitespace-nowrap">
                                   {/* Quick Repair */}
                                   <button
                                     onClick={() => handleRepairSubcollections(s.id)}
@@ -1034,7 +1101,16 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
                                   {/* Edit Details */}
                                   <button
-                                    onClick={() => setEditingStudio(s)}
+                                    onClick={() =>
+                                      setEditingStudio({
+                                        ...s,
+                                        studioName: displayName,
+                                        businessName: displayName,
+                                        mobileNumber: displayMobile,
+                                        plan: s.plan || 'Free Trial',
+                                        status: s.status || 'active',
+                                      })
+                                    }
                                     className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
                                     title="Edit Studio Profile"
                                   >
@@ -1043,7 +1119,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
                                   {/* Delete Dialog trigger */}
                                   <button
-                                    onClick={() => handleDeleteTrigger('studio', s.id, s.businessName || s.id)}
+                                    onClick={() => handleDeleteTrigger('studio', s.id, displayName || s.id)}
                                     disabled={!isSuper}
                                     className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white transition disabled:opacity-30 disabled:hover:bg-rose-500/10 disabled:hover:text-rose-400"
                                     title="Delete Studio Record"
@@ -2168,12 +2244,18 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
               <form onSubmit={handleUpdateStudio} className="space-y-3.5">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-300 text-3xs font-bold mb-1">Business Name</label>
+                    <label className="block text-slate-300 text-3xs font-bold mb-1">Studio Name</label>
                     <input
                       type="text"
                       required
-                      value={editingStudio.businessName || ''}
-                      onChange={(e) => setEditingStudio({...editingStudio, businessName: e.target.value})}
+                      value={editingStudio.studioName ?? editingStudio.businessName ?? ''}
+                      onChange={(e) =>
+                        setEditingStudio({
+                          ...editingStudio,
+                          studioName: e.target.value,
+                          businessName: e.target.value,
+                        })
+                      }
                       className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
                     />
                   </div>

@@ -321,11 +321,19 @@ export default function RegisterStudio({
       return;
     }
 
+    const trimmedStudioName = studioName.trim();
+    const trimmedOwnerName = ownerName.trim();
+    const trimmedMobile = mobileNumber.trim();
+    if (!trimmedStudioName) {
+      setError('Studio Name is required. Please go back to Step 1 and enter your Studio Name.');
+      return;
+    }
+
     // Verification Success -> Create Auth & Workspace Collections
     setLoading(true);
     let userCredential: any = null;
     const emailTrimmed = email.trim().toLowerCase();
-    const finalWhatsapp = sameAsMobile ? mobileNumber : whatsappNumber;
+    const finalWhatsapp = (sameAsMobile ? trimmedMobile : whatsappNumber.trim()) || trimmedMobile;
 
     try {
       if (onRegisterStatusChange) onRegisterStatusChange(true);
@@ -342,34 +350,36 @@ export default function RegisterStudio({
 
       // Update Profile Name
       await updateProfile(userCredential.user, {
-        displayName: ownerName
+        displayName: trimmedOwnerName || trimmedStudioName
       });
 
       const now = new Date().toISOString();
+      const studioId = uid;
 
       const profileData = {
-        businessName: studioName,
-        studioName,
-        ownerName,
-        phone: mobileNumber,
-        mobileNumber,
-        whatsappNumber: finalWhatsapp || mobileNumber,
-        alternateMobile: alternateMobile || '',
+        studioId,
+        businessName: trimmedStudioName,
+        studioName: trimmedStudioName,
+        ownerName: trimmedOwnerName,
+        phone: trimmedMobile,
+        mobileNumber: trimmedMobile,
+        whatsappNumber: finalWhatsapp,
+        alternateMobile: alternateMobile.trim() || '',
         email: emailTrimmed,
-        address: address || '',
-        city: city || '',
-        state: stateName || '',
-        pinCode: pinCode || '',
-        country: country || 'India',
-        gstNumber: gstNumber || '',
-        panNumber: panNumber || '',
+        address: address.trim() || '',
+        city: city.trim() || '',
+        state: stateName.trim() || '',
+        pinCode: pinCode.trim() || '',
+        country: country.trim() || 'India',
+        gstNumber: gstNumber.trim() || '',
+        panNumber: panNumber.trim() || '',
         studioLogo: studioLogo || '',
         studioType: studioType || 'Photography',
         yearsExperience: yearsExperience || '3-5 Years',
         employeeCount: employeeCount || '1-5 Employees',
         teamsCount: teamsCount || '1-2 Teams',
         businessCategory: businessCategory || 'Wedding & Events Photography',
-        website: website || '',
+        website: website.trim() || '',
         createdAt: now,
         updatedAt: now
       };
@@ -381,9 +391,11 @@ export default function RegisterStudio({
         invoicePrefix: 'INV-',
         quotationPrefix: 'QUO-',
         orderPrefix: 'ORD-',
-        invoiceFooter: `Thank you for choosing ${studioName || 'our studio'}!`,
+        businessName: trimmedStudioName,
+        studioName: trimmedStudioName,
+        invoiceFooter: `Thank you for choosing ${trimmedStudioName}!`,
         terms: '1. All disputes are subject to local jurisdiction.\n2. Goods once printed cannot be returned or cancelled.\n3. Please settle dues before final delivery.',
-        authorizedSignatory: ownerName,
+        authorizedSignatory: trimmedOwnerName,
         printPreferences: {
           showLogo: true,
           showSignature: true,
@@ -392,25 +404,30 @@ export default function RegisterStudio({
       };
 
       const batch = writeBatch(db);
-      const studioId = uid;
 
       // 1. Root Users doc
-      batch.set(doc(db, 'users', uid), {
+      batch.set(doc(db, 'users', uid), cleanUndefined({
         uid,
         studioId,
+        studioName: trimmedStudioName,
         email: emailTrimmed,
-        ownerName,
-        mobileNumber,
+        ownerName: trimmedOwnerName,
+        mobileNumber: trimmedMobile,
         role: 'owner',
         createdAt: now
-      });
+      }));
 
-      // 2. Root Studios doc
-      batch.set(doc(db, 'studios', studioId), {
+      // 2. Root Studios doc (note: subscriptionStatus is restricted on create by Firestore rules)
+      batch.set(doc(db, 'studios', studioId), cleanUndefined({
         ...profileData,
+        studioId,
+        studioName: trimmedStudioName,
+        businessName: trimmedStudioName,
+        plan: 'Free Trial',
+        status: 'active',
         invoiceCounter: 100,
         createdAt: now
-      });
+      }));
 
       // 3. Profile doc (studios/{studioId}/profile/profile)
       batch.set(doc(db, 'studios', studioId, 'profile', 'profile'), cleanUndefined({

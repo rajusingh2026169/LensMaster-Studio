@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, signOut, sendEmailVerification, User } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
-import { doc, onSnapshot, setDoc, collection, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, setDoc, collection, writeBatch } from 'firebase/firestore';
 import { 
   Camera, 
   Printer, 
@@ -86,6 +86,11 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isRegistering, setIsRegistering] = useState(false);
+  const isRegisteringRef = useRef<boolean>(false);
+  const handleRegisterStatusChange = (status: boolean) => {
+    isRegisteringRef.current = status;
+    setIsRegistering(status);
+  };
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [emailVerificationSent, setEmailVerificationSent] = useState(false);
 
@@ -182,7 +187,7 @@ export default function App() {
 
   // Real-time tenant profile loading & Admin redirection logic
   useEffect(() => {
-    if (!isConfigValid || !user || !db || isRegistering) {
+    if (!isConfigValid || !user || !db || isRegistering || isRegisteringRef.current) {
       setStudioId(null);
       studioIdRef.current = null;
       isStudioLoadedRef.current = false;
@@ -259,7 +264,9 @@ export default function App() {
             tenantContext.setStudioId(sId);
 
             // Mark studio as loaded immediately so workspace opens without timeout
-            const currentName = uData.ownerName ? `${uData.ownerName} Studio` : 'Studio';
+            const currentName =
+              (typeof uData.studioName === 'string' && uData.studioName.trim()) ||
+              (uData.ownerName ? `${uData.ownerName} Studio` : 'Studio');
             setStudioProfile((prev: any) => prev || {
               businessName: currentName,
               studioName: currentName,
@@ -342,22 +349,45 @@ export default function App() {
                   };
                 });
               } else {
-                console.log("[Studio Missing] Studio document not found in Firestore. Attempting automatic studio document recreation...");
+                if (isRegisteringRef.current) return;
+                console.log("[Studio Missing] Studio document not found in Firestore. Checking before automatic recreation...");
                 const recreateStudioFlow = async () => {
                   try {
+                    if (isRegisteringRef.current) return;
+                    // Re-verify studio doc does not exist before recreating (avoids overwriting in-flight registration)
+                    const existingStudioSnap = await getDoc(doc(db, 'studios', sId));
+                    if (existingStudioSnap.exists() || isRegisteringRef.current) return;
+
+                    // Preserve real studio name if already stored in profile/settings subdocs or user doc
+                    const [subProfileSnap, subSettingsSnap] = await Promise.all([
+                      getDoc(doc(db, 'studios', sId, 'profile', 'profile')).catch(() => null),
+                      getDoc(doc(db, 'studios', sId, 'settings', 'settings')).catch(() => null),
+                    ]);
+                    const subProf = subProfileSnap?.exists() ? subProfileSnap.data() : null;
+                    const subSetProf = subSettingsSnap?.exists() ? subSettingsSnap.data()?.profile : null;
+
                     const batch = writeBatch(db);
                     const nowStr = new Date().toISOString();
                     
-                    const currentName = user.displayName ? `${user.displayName} Studio` : 'Studio';
+                    const currentName =
+                      (typeof subProf?.studioName === 'string' && subProf.studioName.trim()) ||
+                      (typeof subProf?.businessName === 'string' && subProf.businessName.trim()) ||
+                      (typeof subSetProf?.studioName === 'string' && subSetProf.studioName.trim()) ||
+                      (typeof subSetProf?.businessName === 'string' && subSetProf.businessName.trim()) ||
+                      (typeof uData.studioName === 'string' && uData.studioName.trim()) ||
+                      (user.displayName ? `${user.displayName} Studio` : 'Studio');
                     // Create studios/{sId}
                     batch.set(doc(db, 'studios', sId), cleanUndefined({
+                      studioId: sId,
                       businessName: currentName,
                       studioName: currentName,
-                      ownerName: user.displayName || uData.ownerName || 'Owner',
-                      mobileNumber: '',
-                      email: user.email || uData.email || '',
-                      address: '',
-                      gstNumber: '',
+                      ownerName: subProf?.ownerName || subSetProf?.ownerName || user.displayName || uData.ownerName || 'Owner',
+                      mobileNumber: subProf?.mobileNumber || subSetProf?.mobileNumber || uData.mobileNumber || '',
+                      email: subProf?.email || subSetProf?.email || user.email || uData.email || '',
+                      address: subProf?.address || subSetProf?.address || '',
+                      gstNumber: subProf?.gstNumber || subSetProf?.gstNumber || '',
+                      plan: 'Free Trial',
+                      status: 'active',
                       invoiceCounter: 100,
                       createdAt: nowStr
                     }));
@@ -482,10 +512,15 @@ export default function App() {
             });
 
           } else {
-            // Document does not exist - check if we can recreate it (Rule 7)
+            // Skip auto-recreation while RegisterStudio/AuthScreen is actively committing its batch
+            if (isRegisteringRef.current) return;
+            // Document does not exist - verify server state before recreating (Rule 7)
             console.log("No user document found. [Errors] User profile missing. Attempting automatic profile recreation to prevent lockout...");
             try {
               const generatedStudioId = user.uid; // Using UID as studioId for simplicity and consistency
+              const existingStudioCheck = await getDoc(doc(db, 'studios', generatedStudioId)).catch(() => null);
+              if (isRegisteringRef.current) return;
+
               const batch = writeBatch(db);
               const nowStr = new Date().toISOString();
 
@@ -504,6 +539,19 @@ export default function App() {
                   role: 'super_admin',
                   createdAt: nowStr
                 }));
+              } else if (existingStudioCheck && existingStudioCheck.exists()) {
+                // Studio already exists! Only restore the missing users/{uid} pointer without overwriting the studio doc
+                const sExisting = existingStudioCheck.data();
+                batch.set(doc(db, 'users', user.uid), cleanUndefined({
+                  uid: user.uid,
+                  studioId: generatedStudioId,
+                  studioName: sExisting.studioName || sExisting.businessName || '',
+                  email: user.email || sExisting.email || '',
+                  ownerName: sExisting.ownerName || user.displayName || 'Owner',
+                  mobileNumber: sExisting.mobileNumber || '',
+                  role: targetRole,
+                  createdAt: nowStr
+                }));
               } else {
                 // Recreate users/{uid}
                 batch.set(doc(db, 'users', user.uid), cleanUndefined({
@@ -518,6 +566,7 @@ export default function App() {
                 const currentName = user.displayName ? `${user.displayName} Studio` : 'Studio';
                 // Recreate studios/{studioId}
                 batch.set(doc(db, 'studios', generatedStudioId), cleanUndefined({
+                  studioId: generatedStudioId,
                   businessName: currentName,
                   studioName: currentName,
                   ownerName: user.displayName || 'Owner',
@@ -525,6 +574,8 @@ export default function App() {
                   email: user.email || '',
                   address: '',
                   gstNumber: '',
+                  plan: 'Free Trial',
+                  status: 'active',
                   invoiceCounter: 100,
                   createdAt: nowStr
                 }));
@@ -1045,7 +1096,7 @@ export default function App() {
 
   // Not logged in OR in process of registration -> Render login/register screen
   if (!user || isRegistering) {
-    return <AuthScreen onRegisterStatusChange={setIsRegistering} isAdminMode={isAdminPath} />;
+    return <AuthScreen onRegisterStatusChange={handleRegisterStatusChange} isAdminMode={isAdminPath} />;
   }
 
   // Access Denied if regular user tries to access /admin

@@ -2342,20 +2342,175 @@ export async function convertQuotationToBooking(
 // 6. ADMIN & SUPER ADMIN SERVICE
 // ==========================================
 
+const GENERIC_STUDIO_NAMES = new Set([
+  'studio',
+  'no name studio',
+  'unnamed studio',
+  'my studio',
+  'your studio',
+]);
+
+function pickMeaningfulName(candidates: Array<unknown>, allowGeneric = false): string {
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const trimmed = candidate.trim();
+    if (!trimmed) continue;
+    if (!allowGeneric && GENERIC_STUDIO_NAMES.has(trimmed.toLowerCase())) continue;
+    return trimmed;
+  }
+  return '';
+}
+
+export function resolveStudioDisplayName(record: any): string {
+  if (!record) return '';
+  const candidates = [
+    record.studioName,
+    record.businessName,
+    record.name,
+    record.profile?.studioName,
+    record.profile?.businessName,
+    record.profile?.name,
+    record.settings?.studioName,
+    record.settings?.businessName,
+  ];
+  return pickMeaningfulName(candidates, false) || pickMeaningfulName(candidates, true);
+}
+
+async function enrichStudioRecord(studioId: string, rawData: any): Promise<any> {
+  const data = rawData || {};
+  let subProfile: any = null;
+  let subSettings: any = null;
+
+  const rootMeaningfulName = pickMeaningfulName(
+    [data.studioName, data.businessName, data.name],
+    false
+  );
+  const missingContact = !data.ownerName || !(data.mobileNumber || data.phone) || !data.email;
+
+  // Read-only enrichment for existing studios whose root document lacks a real name or contact fields
+  if (!rootMeaningfulName || missingContact) {
+    try {
+      const [profileSnap, settingsSnap] = await Promise.all([
+        getDoc(doc(db, 'studios', studioId, 'profile', 'profile')).catch(() => null),
+        getDoc(doc(db, 'studios', studioId, 'settings', 'settings')).catch(() => null),
+      ]);
+      if (profileSnap && profileSnap.exists()) {
+        subProfile = profileSnap.data();
+      }
+      if (settingsSnap && settingsSnap.exists()) {
+        const sDoc = settingsSnap.data() || {};
+        subSettings = sDoc.settings || null;
+        if (!subProfile && sDoc.profile) {
+          subProfile = sDoc.profile;
+        } else if (subProfile && sDoc.profile) {
+          subProfile = { ...sDoc.profile, ...subProfile };
+        }
+      }
+    } catch {
+      // Ignore subcollection read errors and fall back to root studio doc fields
+    }
+  }
+
+  const resolvedName =
+    pickMeaningfulName(
+      [
+        data.studioName,
+        data.businessName,
+        data.name,
+        subProfile?.studioName,
+        subProfile?.businessName,
+        subProfile?.name,
+        subSettings?.studioName,
+        subSettings?.businessName,
+      ],
+      false
+    ) ||
+    pickMeaningfulName(
+      [
+        data.studioName,
+        data.businessName,
+        data.name,
+        subProfile?.studioName,
+        subProfile?.businessName,
+        subProfile?.name,
+      ],
+      true
+    );
+
+  const resolvedOwner =
+    (typeof data.ownerName === 'string' && data.ownerName.trim()) ||
+    (typeof subProfile?.ownerName === 'string' && subProfile.ownerName.trim()) ||
+    '';
+  const resolvedEmail =
+    (typeof data.email === 'string' && data.email.trim()) ||
+    (typeof subProfile?.email === 'string' && subProfile.email.trim()) ||
+    '';
+  const resolvedMobile =
+    (typeof data.mobileNumber === 'string' && data.mobileNumber.trim()) ||
+    (typeof data.phone === 'string' && data.phone.trim()) ||
+    (typeof subProfile?.mobileNumber === 'string' && subProfile.mobileNumber.trim()) ||
+    (typeof subProfile?.phone === 'string' && subProfile.phone.trim()) ||
+    '';
+
+  return {
+    ...data,
+    id: studioId,
+    studioId: (typeof data.studioId === 'string' && data.studioId.trim()) || studioId,
+    studioName: resolvedName || data.studioName || '',
+    businessName: resolvedName || data.businessName || '',
+    ownerName: resolvedOwner || data.ownerName || '',
+    email: resolvedEmail || data.email || '',
+    mobileNumber: resolvedMobile || data.mobileNumber || '',
+    createdAt: data.createdAt || subProfile?.createdAt || '',
+  };
+}
+
 export const dbAdmin = {
   getAllStudios: async (): Promise<any[]> => {
     try {
       const colRef = collection(db, 'studios');
       const snap = await getDocs(colRef);
-      const list: any[] = [];
-      snap.forEach((d) => {
-        list.push({ id: d.id, ...d.data() });
-      });
-      return list;
+      const enriched = await Promise.all(
+        snap.docs.map((d) => enrichStudioRecord(d.id, d.data()))
+      );
+      return enriched.sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+      );
     } catch (error) {
       console.error("Admin Error fetching studios:", error);
       throw error;
     }
+  },
+
+  subscribeToStudios: (
+    onUpdate: (studios: any[]) => void,
+    onError?: (error: any) => void
+  ): (() => void) => {
+    const colRef = collection(db, 'studios');
+    let latestSeq = 0;
+    return onSnapshot(
+      colRef,
+      async (snap) => {
+        const seq = ++latestSeq;
+        try {
+          const enriched = await Promise.all(
+            snap.docs.map((d) => enrichStudioRecord(d.id, d.data()))
+          );
+          if (seq !== latestSeq) return;
+          enriched.sort((a, b) =>
+            String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+          );
+          onUpdate(enriched);
+        } catch (err) {
+          console.error("Admin Error enriching studios snapshot:", err);
+          if (onError) onError(err);
+        }
+      },
+      (err) => {
+        console.error("Admin Error subscribing to studios:", err);
+        if (onError) onError(err);
+      }
+    );
   },
 
   getAllUsers: async (): Promise<any[]> => {
@@ -2465,13 +2620,20 @@ export const dbAdmin = {
     status: 'active' | 'suspended' = 'active'
   ): Promise<void> => {
     try {
+      const cleanStudioName = (businessName || '').trim();
+      if (!cleanStudioName) {
+        throw new Error('Studio Name is required.');
+      }
+      const cleanOwnerName = (ownerName || '').trim();
       const now = new Date().toISOString();
       const batch = writeBatch(db);
 
       const studioRef = doc(db, 'studios', studioId);
       batch.set(studioRef, {
-        businessName,
-        ownerName,
+        studioId,
+        studioName: cleanStudioName,
+        businessName: cleanStudioName,
+        ownerName: cleanOwnerName,
         email,
         mobileNumber,
         phone: mobileNumber,
@@ -2487,9 +2649,9 @@ export const dbAdmin = {
       const settingsRef = doc(db, 'studios', studioId, 'settings', 'settings');
       batch.set(settingsRef, {
         profile: {
-          studioName: businessName,
-          businessName,
-          ownerName,
+          studioName: cleanStudioName,
+          businessName: cleanStudioName,
+          ownerName: cleanOwnerName,
           mobileNumber,
           email,
           address,
@@ -2499,9 +2661,9 @@ export const dbAdmin = {
           taxRate: 18,
           currency: 'INR',
           invoicePrefix: 'INV-',
-          invoiceFooter: `Thank you for choosing ${businessName}!`,
+          invoiceFooter: `Thank you for choosing ${cleanStudioName}!`,
           terms: '1. All disputes are subject to local jurisdiction.\n2. Goods once sold/printed cannot be returned or cancelled.\n3. Please pay dues before delivery.',
-          authorizedSignatory: ownerName,
+          authorizedSignatory: cleanOwnerName,
           printPreferences: {
             showLogo: true,
             showSignature: true,
@@ -2523,7 +2685,7 @@ export const dbAdmin = {
       batch.set(doc(db, 'studios', studioId, 'calendar', '_init'), { initialized: true });
 
       await batch.commit();
-      await dbAdmin.logAction('STUDIO_MANUALLY_CREATED', `Studio '${businessName}' manually created with ID: ${studioId}`);
+      await dbAdmin.logAction('STUDIO_MANUALLY_CREATED', `Studio '${cleanStudioName}' manually created with ID: ${studioId}`);
     } catch (error) {
       console.error("Admin Error creating studio manually:", error);
       throw error;
@@ -2532,30 +2694,72 @@ export const dbAdmin = {
 
   updateStudioDetails: async (studioId: string, fields: any): Promise<void> => {
     try {
+      const normalizedFields: any = { ...fields };
+      const incomingName =
+        typeof fields.studioName === 'string' && fields.studioName.trim()
+          ? fields.studioName.trim()
+          : typeof fields.businessName === 'string' && fields.businessName.trim()
+          ? fields.businessName.trim()
+          : '';
+      if (incomingName) {
+        normalizedFields.studioName = incomingName;
+        normalizedFields.businessName = incomingName;
+      }
+
+      const now = new Date().toISOString();
       const docRef = doc(db, 'studios', studioId);
       await updateDoc(docRef, {
-        ...fields,
-        updatedAt: new Date().toISOString()
+        ...normalizedFields,
+        studioId,
+        updatedAt: now
       });
 
       // Sync settings doc if we are updating basic studio profile fields
-      const settingsRef = doc(db, 'studios', studioId, 'settings', 'settings');
       const settingsSnap = await getDocs(collection(db, 'studios', studioId, 'settings'));
       if (!settingsSnap.empty) {
         const setDocRef = doc(db, 'studios', studioId, 'settings', 'settings');
-        const updatedProfileFields: any = {};
-        if (fields.businessName) {
-          updatedProfileFields['profile.businessName'] = fields.businessName;
-          updatedProfileFields['profile.studioName'] = fields.businessName;
+        const profileUpdate: any = {};
+        const settingsUpdate: any = {};
+        if (incomingName) {
+          profileUpdate.businessName = incomingName;
+          profileUpdate.studioName = incomingName;
+          settingsUpdate.businessName = incomingName;
+          settingsUpdate.studioName = incomingName;
         }
-        if (fields.ownerName) updatedProfileFields['profile.ownerName'] = fields.ownerName;
-        if (fields.email) updatedProfileFields['profile.email'] = fields.email;
-        if (fields.mobileNumber) updatedProfileFields['profile.mobileNumber'] = fields.mobileNumber;
-        if (fields.address) updatedProfileFields['profile.address'] = fields.address;
+        if (normalizedFields.ownerName) profileUpdate.ownerName = normalizedFields.ownerName;
+        if (normalizedFields.email) profileUpdate.email = normalizedFields.email;
+        if (normalizedFields.mobileNumber) {
+          profileUpdate.mobileNumber = normalizedFields.mobileNumber;
+          profileUpdate.phone = normalizedFields.mobileNumber;
+        }
+        if (normalizedFields.address !== undefined) profileUpdate.address = normalizedFields.address;
 
-        if (Object.keys(updatedProfileFields).length > 0) {
-          await updateDoc(setDocRef, updatedProfileFields);
+        const payload: any = { updatedAt: now };
+        if (Object.keys(profileUpdate).length > 0) payload.profile = profileUpdate;
+        if (Object.keys(settingsUpdate).length > 0) payload.settings = settingsUpdate;
+
+        if (payload.profile || payload.settings) {
+          await setDoc(setDocRef, payload, { merge: true }).catch(() => {});
         }
+      }
+
+      // Sync profile/profile subdoc if it exists
+      const profileDocRef = doc(db, 'studios', studioId, 'profile', 'profile');
+      const profileSnap = await getDoc(profileDocRef).catch(() => null);
+      if (profileSnap && profileSnap.exists()) {
+        const profilePatch: any = { updatedAt: now };
+        if (incomingName) {
+          profilePatch.studioName = incomingName;
+          profilePatch.businessName = incomingName;
+        }
+        if (normalizedFields.ownerName) profilePatch.ownerName = normalizedFields.ownerName;
+        if (normalizedFields.email) profilePatch.email = normalizedFields.email;
+        if (normalizedFields.mobileNumber) {
+          profilePatch.mobileNumber = normalizedFields.mobileNumber;
+          profilePatch.phone = normalizedFields.mobileNumber;
+        }
+        if (normalizedFields.address !== undefined) profilePatch.address = normalizedFields.address;
+        await updateDoc(profileDocRef, profilePatch).catch(() => {});
       }
 
       await dbAdmin.logAction('STUDIO_UPDATED', `Studio ${studioId} details updated.`);
