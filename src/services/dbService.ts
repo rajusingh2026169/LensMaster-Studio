@@ -2705,64 +2705,79 @@ export const dbAdmin = {
         normalizedFields.studioName = incomingName;
         normalizedFields.businessName = incomingName;
       }
+      if (normalizedFields.mobileNumber !== undefined) {
+        normalizedFields.phone = normalizedFields.mobileNumber;
+      }
 
       const now = new Date().toISOString();
       const docRef = doc(db, 'studios', studioId);
-      await updateDoc(docRef, {
-        ...normalizedFields,
-        studioId,
-        updatedAt: now
-      });
+      await setDoc(
+        docRef,
+        cleanUndefined({
+          ...normalizedFields,
+          studioId,
+          updatedAt: now,
+        }),
+        { merge: true }
+      );
 
-      // Sync settings doc if we are updating basic studio profile fields
-      const settingsSnap = await getDocs(collection(db, 'studios', studioId, 'settings'));
-      if (!settingsSnap.empty) {
+      // Sync settings doc if present (non-fatal)
+      try {
         const setDocRef = doc(db, 'studios', studioId, 'settings', 'settings');
-        const profileUpdate: any = {};
-        const settingsUpdate: any = {};
-        if (incomingName) {
-          profileUpdate.businessName = incomingName;
-          profileUpdate.studioName = incomingName;
-          settingsUpdate.businessName = incomingName;
-          settingsUpdate.studioName = incomingName;
-        }
-        if (normalizedFields.ownerName) profileUpdate.ownerName = normalizedFields.ownerName;
-        if (normalizedFields.email) profileUpdate.email = normalizedFields.email;
-        if (normalizedFields.mobileNumber) {
-          profileUpdate.mobileNumber = normalizedFields.mobileNumber;
-          profileUpdate.phone = normalizedFields.mobileNumber;
-        }
-        if (normalizedFields.address !== undefined) profileUpdate.address = normalizedFields.address;
+        const setDocSnap = await getDoc(setDocRef).catch(() => null);
+        if (setDocSnap && setDocSnap.exists()) {
+          const profileUpdate: any = {};
+          const settingsUpdate: any = {};
+          if (incomingName) {
+            profileUpdate.businessName = incomingName;
+            profileUpdate.studioName = incomingName;
+            settingsUpdate.businessName = incomingName;
+            settingsUpdate.studioName = incomingName;
+          }
+          if (normalizedFields.ownerName !== undefined) profileUpdate.ownerName = normalizedFields.ownerName;
+          if (normalizedFields.email !== undefined) profileUpdate.email = normalizedFields.email;
+          if (normalizedFields.mobileNumber !== undefined) {
+            profileUpdate.mobileNumber = normalizedFields.mobileNumber;
+            profileUpdate.phone = normalizedFields.mobileNumber;
+          }
+          if (normalizedFields.address !== undefined) profileUpdate.address = normalizedFields.address;
 
-        const payload: any = { updatedAt: now };
-        if (Object.keys(profileUpdate).length > 0) payload.profile = profileUpdate;
-        if (Object.keys(settingsUpdate).length > 0) payload.settings = settingsUpdate;
+          const payload: any = { updatedAt: now };
+          if (Object.keys(profileUpdate).length > 0) payload.profile = profileUpdate;
+          if (Object.keys(settingsUpdate).length > 0) payload.settings = settingsUpdate;
 
-        if (payload.profile || payload.settings) {
-          await setDoc(setDocRef, payload, { merge: true }).catch(() => {});
+          if (payload.profile || payload.settings) {
+            await setDoc(setDocRef, cleanUndefined(payload), { merge: true });
+          }
         }
+      } catch (syncErr) {
+        console.warn("Non-fatal settings sync warning:", syncErr);
       }
 
-      // Sync profile/profile subdoc if it exists
-      const profileDocRef = doc(db, 'studios', studioId, 'profile', 'profile');
-      const profileSnap = await getDoc(profileDocRef).catch(() => null);
-      if (profileSnap && profileSnap.exists()) {
-        const profilePatch: any = { updatedAt: now };
-        if (incomingName) {
-          profilePatch.studioName = incomingName;
-          profilePatch.businessName = incomingName;
+      // Sync profile/profile subdoc if it exists (non-fatal)
+      try {
+        const profileDocRef = doc(db, 'studios', studioId, 'profile', 'profile');
+        const profileSnap = await getDoc(profileDocRef).catch(() => null);
+        if (profileSnap && profileSnap.exists()) {
+          const profilePatch: any = { updatedAt: now };
+          if (incomingName) {
+            profilePatch.studioName = incomingName;
+            profilePatch.businessName = incomingName;
+          }
+          if (normalizedFields.ownerName !== undefined) profilePatch.ownerName = normalizedFields.ownerName;
+          if (normalizedFields.email !== undefined) profilePatch.email = normalizedFields.email;
+          if (normalizedFields.mobileNumber !== undefined) {
+            profilePatch.mobileNumber = normalizedFields.mobileNumber;
+            profilePatch.phone = normalizedFields.mobileNumber;
+          }
+          if (normalizedFields.address !== undefined) profilePatch.address = normalizedFields.address;
+          await setDoc(profileDocRef, cleanUndefined(profilePatch), { merge: true });
         }
-        if (normalizedFields.ownerName) profilePatch.ownerName = normalizedFields.ownerName;
-        if (normalizedFields.email) profilePatch.email = normalizedFields.email;
-        if (normalizedFields.mobileNumber) {
-          profilePatch.mobileNumber = normalizedFields.mobileNumber;
-          profilePatch.phone = normalizedFields.mobileNumber;
-        }
-        if (normalizedFields.address !== undefined) profilePatch.address = normalizedFields.address;
-        await updateDoc(profileDocRef, profilePatch).catch(() => {});
+      } catch (profErr) {
+        console.warn("Non-fatal profile sync warning:", profErr);
       }
 
-      await dbAdmin.logAction('STUDIO_UPDATED', `Studio ${studioId} details updated.`);
+      await dbAdmin.logAction('STUDIO_UPDATED', `Studio ${studioId} details updated.`).catch(() => {});
     } catch (error) {
       console.error("Admin Error updating studio details:", error);
       throw error;

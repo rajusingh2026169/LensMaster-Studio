@@ -483,26 +483,60 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
       return;
     }
 
+    const safePlan = (editingStudio.plan || 'Free Trial').trim() || 'Free Trial';
+    const safeStatus: 'active' | 'suspended' = editingStudio.status === 'suspended' ? 'suspended' : 'active';
+    const safeOwner = (editingStudio.ownerName || '').trim();
+    const safeEmail = (editingStudio.email || '').trim().toLowerCase();
+    const safeMobile = (editingStudio.mobileNumber || '').trim();
+    const safeAddress = (editingStudio.address || '').trim();
+    const isPremPlan =
+      safePlan.toLowerCase().includes('premium') ||
+      safePlan.toLowerCase().includes('enterprise') ||
+      safePlan.toLowerCase().includes('pro') ||
+      safePlan.toLowerCase().includes('basic');
+
     setSubmitting(true);
 
     try {
       await dbAdmin.updateStudioDetails(editingStudio.id, {
         studioName: updatedStudioName,
         businessName: updatedStudioName,
-        ownerName: (editingStudio.ownerName || '').trim(),
-        email: (editingStudio.email || '').trim().toLowerCase(),
-        mobileNumber: (editingStudio.mobileNumber || '').trim(),
-        address: editingStudio.address || '',
-        plan: editingStudio.plan,
-        status: editingStudio.status,
-        isPremium: (editingStudio.plan || '').toLowerCase().includes('premium') || (editingStudio.plan || '').toLowerCase().includes('enterprise')
+        ownerName: safeOwner,
+        email: safeEmail,
+        mobileNumber: safeMobile,
+        phone: safeMobile,
+        address: safeAddress,
+        plan: safePlan,
+        status: safeStatus,
+        isPremium: isPremPlan
       });
 
-      setFormSuccess(`Studio '${updatedStudioName}' details updated successfully.`);
+      // Optimistically reflect in UI immediately (live onSnapshot will also confirm)
+      setStudios((prev) =>
+        prev.map((item) =>
+          item.id === editingStudio.id
+            ? {
+                ...item,
+                studioName: updatedStudioName,
+                businessName: updatedStudioName,
+                ownerName: safeOwner,
+                email: safeEmail,
+                mobileNumber: safeMobile,
+                phone: safeMobile,
+                address: safeAddress,
+                plan: safePlan,
+                status: safeStatus,
+                isPremium: isPremPlan,
+              }
+            : item
+        )
+      );
+
       setEditingStudio(null);
-      await loadAllData();
+      setFormSuccess(`Studio '${updatedStudioName}' details updated successfully.`);
     } catch (err: any) {
-      setFormError(`Failed to update studio: ${err.message}`);
+      console.error('handleUpdateStudio error:', err);
+      setFormError(`Failed to update studio: ${err?.message || 'Unknown error'}`);
     } finally {
       setSubmitting(false);
     }
@@ -2236,10 +2270,24 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <Building2 className="h-5 w-5 text-orange-500" />
                   Edit Studio Workspace Settings
                 </div>
-                <button onClick={() => setEditingStudio(null)} className="text-slate-400 hover:text-white p-1 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormError(null);
+                    setEditingStudio(null);
+                  }}
+                  className="text-slate-400 hover:text-white p-1 rounded-lg"
+                >
                   <X className="h-5 w-5" />
                 </button>
               </div>
+
+              {formError && (
+                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs font-semibold text-rose-300 flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{formError}</span>
+                </div>
+              )}
 
               <form onSubmit={handleUpdateStudio} className="space-y-3.5">
                 <div className="grid grid-cols-2 gap-3">
@@ -2306,6 +2354,10 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       <option value="Premium Monthly">Premium Monthly</option>
                       <option value="Premium Annual">Premium Annual</option>
                       <option value="Enterprise Tier">Enterprise Tier</option>
+                      {editingStudio.plan &&
+                        !['Free Trial', 'Basic Monthly', 'Premium Monthly', 'Premium Annual', 'Enterprise Tier'].includes(editingStudio.plan) && (
+                          <option value={editingStudio.plan}>{editingStudio.plan}</option>
+                        )}
                     </select>
                   </div>
                   <div>
