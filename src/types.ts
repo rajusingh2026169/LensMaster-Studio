@@ -329,14 +329,48 @@ export interface InventoryItem {
   updatedBy?: string;
 }
 
-export type InquirySource = 'walk_in' | 'phone' | 'whatsapp' | 'facebook' | 'instagram' | 'website' | 'reference' | 'Walk-in' | 'WhatsApp' | 'Facebook' | 'Instagram' | 'Website' | 'Reference';
-export type InquiryStatus = 'new_inquiry' | 'follow_up' | 'quotation_sent' | 'negotiation' | 'confirmed' | 'cancelled';
+export type InquirySource =
+  | 'qr'
+  | 'QR'
+  | 'walk_in'
+  | 'phone'
+  | 'whatsapp'
+  | 'facebook'
+  | 'instagram'
+  | 'website'
+  | 'reference'
+  | 'direct'
+  | 'manual'
+  | 'Walk-in'
+  | 'WhatsApp'
+  | 'Facebook'
+  | 'Instagram'
+  | 'Website'
+  | 'Reference';
+
+export type InquiryStatus =
+  | 'new'
+  | 'new_inquiry'
+  | 'viewed'
+  | 'contact_later'
+  | 'contacted'
+  | 'follow_up'
+  | 'quotation_sent'
+  | 'negotiation'
+  | 'confirmed'
+  | 'not_interested'
+  | 'cancelled';
 
 export interface FollowUpLog {
   id: string;
   date: string; // YYYY-MM-DD
+  time?: string; // HH:mm
   notes: string;
   status?: InquiryStatus;
+  channel?: 'call' | 'whatsapp' | 'email' | 'visit' | 'other';
+  completed?: boolean;
+  completedAt?: string;
+  createdBy?: string;
   loggedAt: string; // ISO String
 }
 
@@ -349,9 +383,17 @@ export interface InquiryAttachment {
   uploadedAt: string;
 }
 
+export interface InquiryInternalNote {
+  id: string;
+  text: string;
+  author: string;
+  createdAt: string;
+}
+
 export interface Inquiry {
   id: string;
-  inquiryNumber: string; // e.g. INQ-1001
+  studioId?: string;
+  inquiryNumber: string; // e.g. INQ-20261221-1001
   inquiryDate: string; // YYYY-MM-DD
   customerName: string;
   mobileNumber: string;
@@ -359,21 +401,86 @@ export interface Inquiry {
   email?: string;
   address?: string;
   eventType: string;
+  eventCategory?: string;
   eventDate: string; // YYYY-MM-DD
+  eventTime?: string;
   venue?: string;
   source: InquirySource;
+  sourceDetail?: string;
   budget?: number;
   notes?: string;
   interestedServices?: string[];
+  selectedPackageId?: string;
+  selectedPackageName?: string;
+  selectedPackagePrice?: number;
+  selectedPackageDeliverables?: string[];
+  customRequirement?: boolean;
+  preferredContactMethod?: 'call' | 'whatsapp' | 'email' | 'any';
+  preferredContactTime?: string;
   followUpTimeline?: FollowUpLog[];
+  internalNotes?: InquiryInternalNote[];
   attachments?: InquiryAttachment[];
   status: InquiryStatus;
   followUpDate?: string; // YYYY-MM-DD
+  followUpTime?: string; // HH:mm
   followUpNotes?: string;
+  submittedFromPublic?: boolean;
+  clientSubmissionToken?: string;
+  viewedAt?: string;
+  contactedAt?: string;
+  convertedQuotationId?: string;
+  convertedBookingId?: string;
   updatedBy?: string;
   history?: StatusHistoryItem[];
   createdAt: string; // ISO String
   updatedAt: string; // ISO String
+}
+
+export interface PublicCatalogCategory {
+  id: string;
+  name: string;
+  description?: string;
+  displayOrder: number;
+}
+
+export interface PublicCatalogService {
+  id: string;
+  name: string;
+  categoryId?: string;
+  categoryName: string;
+  shortDescription?: string;
+  fullDescription?: string;
+  basePrice: number;
+  sellingCost?: number;
+  unit?: string;
+  isFeatured?: boolean;
+  popularBadge?: boolean;
+}
+
+export interface PublicCatalogPackage {
+  id: string;
+  packageName: string;
+  description: string;
+  packagePrice: number;
+  discount: number;
+  coverPhoto?: string;
+  includedServices: StudioPackageItem[];
+}
+
+export interface PublicStudioCatalog {
+  studioId: string;
+  studioName: string;
+  tagline?: string;
+  logoUrl?: string;
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  categories: PublicCatalogCategory[];
+  services: PublicCatalogService[];
+  packages: PublicCatalogPackage[];
+  updatedAt: string;
 }
 
 export interface QuotationItem {

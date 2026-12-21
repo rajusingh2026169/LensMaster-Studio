@@ -176,6 +176,54 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "studioId", "studioName", "planId", "planName", "amount", "paymentMethod", "transactionId", "paymentProofUrl", "status", "submittedByUid"]
+    },
+    "Inquiry": {
+      "title": "Client Inquiry",
+      "description": "Public QR/link or manual client inquiries managed by the studio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studioId": { "type": "string" },
+        "inquiryNumber": { "type": "string" },
+        "inquiryDate": { "type": "string", "format": "date" },
+        "customerName": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "eventType": { "type": "string" },
+        "eventCategory": { "type": "string" },
+        "eventDate": { "type": "string" },
+        "venue": { "type": "string" },
+        "source": { "type": "string" },
+        "selectedPackageId": { "type": "string" },
+        "selectedPackageName": { "type": "string" },
+        "budget": { "type": "number" },
+        "notes": { "type": "string" },
+        "status": { "type": "string" },
+        "followUpDate": { "type": "string" },
+        "submittedFromPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "inquiryNumber", "customerName", "mobileNumber", "eventType", "source", "status"]
+    },
+    "PublicStudioCatalog": {
+      "title": "Public Studio Catalog",
+      "description": "Non-PII public studio branding, contact info, categories, services, and packages used on the QR inquiry page.",
+      "type": "object",
+      "properties": {
+        "studioId": { "type": "string" },
+        "studioName": { "type": "string" },
+        "phone": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "categories": { "type": "array" },
+        "services": { "type": "array" },
+        "packages": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studioId", "studioName", "updatedAt"]
     }
   },
   "firestore": {
@@ -210,6 +258,14 @@
     "/studios/{studioId}/settings/{settingsId}": {
       "schema": "StudioSettings",
       "description": "Tenant-specific settings containing heavy assets (images, signature, terms)"
+    },
+    "/studios/{studioId}/inquiries/{inquiryId}": {
+      "schema": "Inquiry",
+      "description": "Client inquiries (create-only validated public submissions; admin read/update/delete)"
+    },
+    "/public_catalog/{studioId}": {
+      "schema": "PublicStudioCatalog",
+      "description": "Non-PII public catalog for QR Client Inquiry Page"
     },
     "/platform_settings/{settingId}": {
       "schema": "PlatformPaymentSettings",

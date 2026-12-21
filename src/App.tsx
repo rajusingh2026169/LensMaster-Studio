@@ -53,8 +53,10 @@ import {
   dbStudioPackages,
   tenantContext,
   cleanUndefined,
-  dbSystemSettings
+  dbSystemSettings,
+  dbPublicCatalog
 } from './services/dbService';
+import { getSourceLabel, normalizeInquiryStatus } from './utils/inquiryUtils';
 import defaultAppLogo from './assets/logo.jpg';
 
 // Component imports
@@ -147,6 +149,11 @@ export default function App() {
   const [preselectedCustomer, setPreselectedCustomer] = useState<Customer | null>(null);
   const [preselectedBooking, setPreselectedBooking] = useState<Booking | null>(null);
   const [preselectedInquiryForQuotation, setPreselectedInquiryForQuotation] = useState<Inquiry | null>(null);
+
+  // Real-time new inquiry notification tracking
+  const knownInquiryIdsRef = useRef<Set<string>>(new Set());
+  const inquiriesInitializedRef = useRef<boolean>(false);
+  const [newInquiryAlert, setNewInquiryAlert] = useState<Inquiry | null>(null);
 
   // Application branding logo state
   const [customAppLogo, setCustomAppLogo] = useState<string | null>(null);
@@ -884,9 +891,36 @@ export default function App() {
 
     const subInquiries = () => {
       if (!active) return;
+      inquiriesInitializedRef.current = false;
+      knownInquiryIdsRef.current = new Set();
       unsubInquiries = dbInquiries.subscribe(
         (data) => {
-          if (active) setInquiries(data);
+          if (!active) return;
+          if (inquiriesInitializedRef.current) {
+            const newlyAdded = data.find(
+              (inq) => !knownInquiryIdsRef.current.has(inq.id) && normalizeInquiryStatus(inq.status) === 'new'
+            );
+            if (newlyAdded) {
+              setNewInquiryAlert(newlyAdded);
+              if (
+                typeof window !== 'undefined' &&
+                'Notification' in window &&
+                Notification.permission === 'granted'
+              ) {
+                try {
+                  new Notification(`New Inquiry: ${newlyAdded.customerName}`, {
+                    body: `${newlyAdded.eventCategory || newlyAdded.eventType} • via ${getSourceLabel(newlyAdded.source)}`,
+                  });
+                } catch {
+                  // ignore browser notification failures
+                }
+              }
+            }
+          } else {
+            inquiriesInitializedRef.current = true;
+          }
+          knownInquiryIdsRef.current = new Set(data.map((i) => i.id));
+          setInquiries(data);
         },
         (err) => {
           console.error("Inquiries subscription error:", err);
@@ -1003,6 +1037,30 @@ export default function App() {
       if (unsubPackages) unsubPackages();
     };
   }, [user, studioId]);
+
+  // Keep public_catalog/{studioId} synced non-fatally for the public QR Inquiry Page
+  useEffect(() => {
+    if (!studioId || studioId === 'admin' || !user) return;
+    if (!studioProfile && !studioDocMeta && serviceCategories.length === 0 && studioServices.length === 0 && studioPackages.length === 0) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const mergedProfile = studioProfile ? { ...(studioDocMeta || {}), ...studioProfile } : studioDocMeta;
+      dbPublicCatalog
+        .sync(studioId, mergedProfile, serviceCategories, studioServices, studioPackages)
+        .then(() => {
+          try {
+            localStorage.setItem(`lensmaster_catalog_sync_${studioId}`, new Date().toISOString());
+          } catch {
+            // ignore storage errors
+          }
+        })
+        .catch((err) => {
+          console.warn('Background public catalog sync warning:', err?.message || err);
+        });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [studioId, user, studioProfile, studioDocMeta, serviceCategories, studioServices, studioPackages]);
 
   // Shortcut triggers
   const handleBookForCustomer = (customer: Customer) => {
@@ -1163,6 +1221,40 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex antialiased text-slate-900">
+      {/* Real-time New Inquiry In-App Alert */}
+      {newInquiryAlert && (
+        <div className="fixed bottom-5 right-5 z-[70] max-w-sm w-[calc(100%-2.5rem)] bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-4 flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+              New Client Inquiry ({getSourceLabel(newInquiryAlert.source)})
+            </p>
+            <p className="text-sm font-bold truncate">{newInquiryAlert.customerName}</p>
+            <p className="text-xs text-slate-300 truncate">
+              {newInquiryAlert.eventCategory || newInquiryAlert.eventType} • {newInquiryAlert.mobileNumber}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setNewInquiryAlert(null);
+                setActiveTab('enquiry');
+                setActiveSubSection('overview');
+              }}
+              className="mt-1 inline-flex items-center text-xs font-semibold text-blue-300 hover:text-blue-200 underline cursor-pointer"
+            >
+              Open Inquiry
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNewInquiryAlert(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer shrink-0"
+            aria-label="Dismiss inquiry alert"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {/* Light SaaS Left Sidebar Navigation */}
       <SidebarMenu
         activeSection={activeTab}
@@ -1331,10 +1423,19 @@ export default function App() {
                 ) : (
                   <Inquiries
                     inquiries={inquiries}
+                    bookings={bookings}
+                    customers={customers}
+                    services={studioServices}
+                    categories={serviceCategories}
+                    packages={studioPackages}
+                    studioId={studioId || ''}
+                    studioProfile={effectiveStudioProfile}
+                    currentUserLabel={user.displayName || user.email || 'Studio Admin'}
                     onCreateQuotationFromInquiry={(inq) => {
                       setPreselectedInquiryForQuotation(inq);
                       setActiveTab('quotations');
                     }}
+                    onBookingConverted={() => setActiveTab('bookings')}
                   />
                 )
               )}

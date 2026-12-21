@@ -295,9 +295,25 @@ export default function TopHeader({
     }
 
     const openInquiries = inquiries.filter(
-      (inq) => inq.status === 'new_inquiry' || inq.status === 'follow_up'
+      (inq) =>
+        inq.status === 'new' ||
+        inq.status === 'new_inquiry' ||
+        inq.status === 'follow_up' ||
+        inq.status === 'contact_later'
     );
-    if (openInquiries.length > 0) {
+    const overdueFollowUps = openInquiries.filter(
+      (inq) => inq.followUpDate && inq.followUpDate.slice(0, 10) < todayStr
+    );
+    if (overdueFollowUps.length > 0) {
+      list.push({
+        id: 'overdue-followups',
+        title: `${overdueFollowUps.length} Overdue Follow-up${overdueFollowUps.length > 1 ? 's' : ''}`,
+        description: 'Review Client Inquiries to respond promptly',
+        targetTab: 'enquiry',
+        tone: 'rose',
+        icon: 'enquiry'
+      });
+    } else if (openInquiries.length > 0) {
       list.push({
         id: 'open-enquiries',
         title: `${openInquiries.length} Active Enquir${openInquiries.length > 1 ? 'ies' : 'y'}`,

@@ -71,10 +71,110 @@ service cloud.firestore {
       );
       allow delete: if isSuperAdmin();
 
+      match /inquiries/{inquiryId} {
+        allow create: if (isSignedIn() && (studioId == request.auth.uid || isTenantUser(studioId) || isAdmin()))
+          || isValidPublicInquiryCreate(request.resource.data, studioId);
+        allow read, update, delete: if (studioId == request.auth.uid) || isTenantUser(studioId) || isAdmin();
+      }
+
       match /{allSubcollections=**} {
         allow create: if isSignedIn() && (studioId == request.auth.uid || isTenantUser(studioId) || isAdmin());
         allow read, update, delete: if (studioId == request.auth.uid) || isTenantUser(studioId) || isAdmin();
       }
+    }
+
+    // 2b. Public Studio Catalog (non-PII branding, services & packages for QR inquiry page)
+    function isValidPublicInquiryCreate(data, studioId) {
+      return exists(/databases/$(database)/documents/public_catalog/$(studioId))
+        && data.keys().hasAll([
+          'id',
+          'studioId',
+          'inquiryNumber',
+          'inquiryDate',
+          'customerName',
+          'mobileNumber',
+          'eventType',
+          'eventDate',
+          'source',
+          'status',
+          'submittedFromPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'studioId',
+          'inquiryNumber',
+          'inquiryDate',
+          'customerName',
+          'mobileNumber',
+          'whatsappNumber',
+          'email',
+          'address',
+          'eventType',
+          'eventCategory',
+          'eventDate',
+          'eventTime',
+          'venue',
+          'source',
+          'sourceDetail',
+          'budget',
+          'notes',
+          'interestedServices',
+          'selectedPackageId',
+          'selectedPackageName',
+          'selectedPackagePrice',
+          'selectedPackageDeliverables',
+          'customRequirement',
+          'preferredContactMethod',
+          'preferredContactTime',
+          'attachments',
+          'status',
+          'submittedFromPublic',
+          'clientSubmissionToken',
+          'history',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.studioId == studioId
+        && data.submittedFromPublic == true
+        && data.status == 'new'
+        && data.source in ['qr', 'instagram', 'whatsapp', 'facebook', 'website', 'direct']
+        && data.inquiryNumber is string && data.inquiryNumber.size() >= 4 && data.inquiryNumber.size() <= 40
+        && data.inquiryDate is string && data.inquiryDate.size() >= 8 && data.inquiryDate.size() <= 20
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.mobileNumber is string && data.mobileNumber.size() >= 10 && data.mobileNumber.size() <= 20
+        && data.mobileNumber.matches('^[+0-9\\s\\-]{10,20}$')
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 20))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 120
+        && (!('eventCategory' in data) || (data.eventCategory is string && data.eventCategory.size() <= 120))
+        && data.eventDate is string && data.eventDate.size() <= 20
+        && (!('eventTime' in data) || (data.eventTime is string && data.eventTime.size() <= 30))
+        && (!('venue' in data) || (data.venue is string && data.venue.size() <= 240))
+        && (!('sourceDetail' in data) || (data.sourceDetail is string && data.sourceDetail.size() <= 120))
+        && (!('budget' in data) || (data.budget is number && data.budget >= 0 && data.budget <= 100000000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 3000))
+        && (!('interestedServices' in data) || (data.interestedServices is list && data.interestedServices.size() <= 30))
+        && (!('selectedPackageId' in data) || (data.selectedPackageId is string && data.selectedPackageId.size() <= 128))
+        && (!('selectedPackageName' in data) || (data.selectedPackageName is string && data.selectedPackageName.size() <= 180))
+        && (!('selectedPackagePrice' in data) || (data.selectedPackagePrice is number && data.selectedPackagePrice >= 0 && data.selectedPackagePrice <= 100000000))
+        && (!('selectedPackageDeliverables' in data) || (data.selectedPackageDeliverables is list && data.selectedPackageDeliverables.size() <= 40))
+        && (!('customRequirement' in data) || data.customRequirement is bool)
+        && (!('preferredContactMethod' in data) || data.preferredContactMethod in ['call', 'whatsapp', 'email', 'any'])
+        && (!('preferredContactTime' in data) || (data.preferredContactTime is string && data.preferredContactTime.size() <= 80))
+        && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 3))
+        && (!('clientSubmissionToken' in data) || (data.clientSubmissionToken is string && data.clientSubmissionToken.size() <= 120))
+        && (!('history' in data) || (data.history is list && data.history.size() <= 5))
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    match /public_catalog/{studioId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn() && (studioId == request.auth.uid || isTenantUser(studioId) || isAdmin());
     }
 
     // 3. Admin Logs Collection

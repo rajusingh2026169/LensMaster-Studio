@@ -552,7 +552,15 @@ export default function Dashboard({
     {
       label: 'Total Enquiries',
       value: kpis.totalEnquiries.toLocaleString('en-IN'),
-      sub: `${inquiries.filter((i) => i.status === 'new_inquiry' || i.status === 'follow_up').length} active follow-ups`,
+      sub: (() => {
+        const active = inquiries.filter(
+          (i) => i.status === 'new' || i.status === 'new_inquiry' || i.status === 'follow_up' || i.status === 'contact_later'
+        );
+        const overdue = active.filter((i) => i.followUpDate && i.followUpDate.slice(0, 10) < todayStr).length;
+        return overdue > 0
+          ? `${active.length} active · ${overdue} overdue`
+          : `${active.length} active follow-ups`;
+      })(),
       icon: HelpCircle,
       accent: 'bg-sky-50 text-sky-600',
       tab: 'enquiry'

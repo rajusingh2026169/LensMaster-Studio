@@ -17,8 +17,9 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../firebase';
-import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus, PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionBillingDuration, PaymentMethod } from '../types';
+import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus, PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionBillingDuration, PaymentMethod, FollowUpLog, InquiryInternalNote, InquiryAttachment, PublicStudioCatalog, PublicCatalogCategory, PublicCatalogService, PublicCatalogPackage } from '../types';
 import { derivePaymentStatusAfterCollection, generateReceiptNumber, getBookingOrderNumber, roundCurrency } from '../utils/paymentUtils';
+import { generateInquiryNumber, cleanPhoneDigits, validateMobileNumber, normalizeInquirySource } from '../utils/inquiryUtils';
 
 /**
  * Utility function to recursively strip keys with `undefined` values from an object.
@@ -1494,10 +1495,18 @@ export const dbInquiries = {
         ...extraFields,
       };
 
-      if (newStatus === 'follow_up' && !updates.followUpDate && !existingData?.followUpDate) {
+      if ((newStatus === 'follow_up' || newStatus === 'contact_later') && !updates.followUpDate && !existingData?.followUpDate) {
         const d = new Date();
         d.setDate(d.getDate() + 2);
         updates.followUpDate = d.toISOString().split('T')[0];
+      }
+
+      if (newStatus === 'contacted' && !existingData?.contactedAt) {
+        updates.contactedAt = now;
+      }
+
+      if (newStatus === 'viewed' && !existingData?.viewedAt) {
+        updates.viewedAt = now;
       }
 
       await updateDoc(docRef, cleanUndefined(updates));
@@ -1505,6 +1514,250 @@ export const dbInquiries = {
       handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/inquiries/${id}`);
       throw error;
     }
+  },
+
+  markViewed: async (id: string, updatedBy: string = 'Studio Admin'): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'inquiries', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) return;
+      const existing = snap.data() as Inquiry;
+      if (existing.status !== 'new' && existing.status !== 'new_inquiry') return;
+      const history = existing.history ? [...existing.history] : [];
+      history.push({
+        id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        fromStatus: existing.status,
+        toStatus: 'viewed',
+        timestamp: now,
+        updatedBy,
+        notes: 'Inquiry opened by studio admin',
+      });
+      await updateDoc(docRef, cleanUndefined({
+        status: 'viewed',
+        viewedAt: now,
+        updatedAt: now,
+        updatedBy,
+        history,
+      }));
+    } catch (error) {
+      console.warn('Could not mark inquiry viewed:', error);
+    }
+  },
+
+  addInternalNote: async (id: string, text: string, author: string = 'Studio Admin'): Promise<InquiryInternalNote> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'inquiries', id);
+    const now = new Date().toISOString();
+    const note: InquiryInternalNote = {
+      id: `note-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      text: text.trim(),
+      author,
+      createdAt: now,
+    };
+    try {
+      const snap = await getDoc(docRef);
+      const existing = snap.exists() ? (snap.data() as Inquiry) : null;
+      const notes = existing?.internalNotes ? [note, ...existing.internalNotes] : [note];
+      await updateDoc(docRef, cleanUndefined({
+        internalNotes: notes,
+        updatedAt: now,
+        updatedBy: author,
+      }));
+      return note;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/inquiries/${id}`);
+      throw error;
+    }
+  },
+
+  scheduleFollowUp: async (
+    id: string,
+    payload: {
+      date: string;
+      time?: string;
+      notes: string;
+      channel?: 'call' | 'whatsapp' | 'email' | 'visit' | 'other';
+      status?: InquiryStatus;
+      createdBy?: string;
+    }
+  ): Promise<FollowUpLog> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'inquiries', id);
+    const now = new Date().toISOString();
+    const author = payload.createdBy || 'Studio Admin';
+    const logItem: FollowUpLog = {
+      id: `fu-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      date: payload.date,
+      time: payload.time || '',
+      notes: payload.notes.trim(),
+      channel: payload.channel || 'call',
+      status: payload.status || 'contact_later',
+      completed: false,
+      createdBy: author,
+      loggedAt: now,
+    };
+    try {
+      const snap = await getDoc(docRef);
+      const existing = snap.exists() ? (snap.data() as Inquiry) : null;
+      const timeline = existing?.followUpTimeline ? [logItem, ...existing.followUpTimeline] : [logItem];
+      const updates: Partial<Inquiry> = {
+        followUpDate: payload.date,
+        followUpTime: payload.time || '',
+        followUpNotes: payload.notes.trim(),
+        followUpTimeline: timeline,
+        updatedAt: now,
+        updatedBy: author,
+      };
+      if (payload.status && payload.status !== existing?.status) {
+        updates.status = payload.status;
+        const history = existing?.history ? [...existing.history] : [];
+        history.push({
+          id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          fromStatus: existing?.status,
+          toStatus: payload.status,
+          timestamp: now,
+          updatedBy: author,
+          notes: `Follow-up scheduled for ${payload.date}${payload.time ? ` at ${payload.time}` : ''}: ${payload.notes.trim()}`,
+        });
+        updates.history = history;
+      }
+      await updateDoc(docRef, cleanUndefined(updates));
+      return logItem;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/inquiries/${id}`);
+      throw error;
+    }
+  },
+
+  completeFollowUp: async (id: string, followUpId: string, updatedBy: string = 'Studio Admin'): Promise<void> => {
+    const studioId = getStudioIdOrThrow();
+    const docRef = doc(db, 'studios', studioId, 'inquiries', id);
+    const now = new Date().toISOString();
+    try {
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) return;
+      const existing = snap.data() as Inquiry;
+      const updatedTimeline = (existing.followUpTimeline || []).map((item) =>
+        item.id === followUpId ? { ...item, completed: true, completedAt: now } : item
+      );
+      const nextOpen = updatedTimeline
+        .filter((item) => !item.completed && item.date)
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
+      await updateDoc(docRef, cleanUndefined({
+        followUpTimeline: updatedTimeline,
+        followUpDate: nextOpen ? nextOpen.date : '',
+        followUpTime: nextOpen ? nextOpen.time || '' : '',
+        updatedAt: now,
+        updatedBy,
+      }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `studios/${studioId}/inquiries/${id}`);
+      throw error;
+    }
+  },
+
+  convertToBooking: async (
+    inquiry: Inquiry,
+    options: {
+      totalAmount: number;
+      advancePaid?: number;
+      deliveryDate?: string;
+      updatedBy?: string;
+      existingCustomers?: Customer[];
+    }
+  ): Promise<{ bookingId: string; customerId: string }> => {
+    const studioId = getStudioIdOrThrow();
+    const now = new Date().toISOString();
+    const updatedBy = options.updatedBy || 'Studio Admin';
+
+    // Reuse existing customer if phone matches, otherwise create a new Customer record
+    const cleanMobile = cleanPhoneDigits(inquiry.mobileNumber).slice(-10);
+    const matchedCustomer = (options.existingCustomers || []).find(
+      (c) => cleanPhoneDigits(c.phone).slice(-10) === cleanMobile && cleanMobile.length >= 10
+    );
+
+    let customerId = matchedCustomer?.id || '';
+    if (!customerId) {
+      customerId = await dbCustomers.add({
+        name: inquiry.customerName.trim(),
+        phone: inquiry.mobileNumber.trim(),
+        whatsappNumber: inquiry.whatsappNumber?.trim() || inquiry.mobileNumber.trim(),
+        email: inquiry.email?.trim() || '',
+        address: inquiry.address?.trim() || inquiry.venue?.trim() || '',
+        notes: `Converted from Inquiry ${inquiry.inquiryNumber}`,
+      });
+    }
+
+    const totalAmount = Math.max(0, roundCurrency(options.totalAmount || inquiry.selectedPackagePrice || inquiry.budget || 0));
+    const advancePaid = Math.max(0, Math.min(totalAmount, roundCurrency(options.advancePaid || 0)));
+    const balanceDue = roundCurrency(Math.max(0, totalAmount - advancePaid));
+    const eventDate = inquiry.eventDate || new Date().toISOString().split('T')[0];
+    const deliveryDate = options.deliveryDate || eventDate;
+
+    const servicesList = (inquiry.interestedServices || []).join(', ');
+    const subType = inquiry.selectedPackageName
+      ? `${inquiry.eventType} — ${inquiry.selectedPackageName}`
+      : inquiry.eventType || 'Studio Event';
+
+    const bookingId = await dbBookings.add({
+      customerId,
+      customerName: inquiry.customerName.trim(),
+      customerPhone: inquiry.mobileNumber.trim(),
+      jobType: (inquiry.eventCategory || inquiry.eventType || '').toLowerCase().includes('print')
+        ? 'printing_press'
+        : 'studio_shoot',
+      subType,
+      description: [
+        `Converted from Inquiry ${inquiry.inquiryNumber} (${normalizeInquirySource(inquiry.source).toUpperCase()}).`,
+        servicesList ? `Services: ${servicesList}.` : '',
+        inquiry.notes ? `Requirements: ${inquiry.notes}` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      bookingDate: new Date().toISOString().split('T')[0],
+      deliveryDate,
+      status: 'pending',
+      totalAmount,
+      advancePaid,
+      balanceDue,
+      paymentStatus: advancePaid >= totalAmount && totalAmount > 0 ? 'paid' : advancePaid > 0 ? 'advance_received' : 'unpaid',
+      notes: `Inquiry Ref: ${inquiry.inquiryNumber}${inquiry.venue ? ` | Venue: ${inquiry.venue}` : ''}`,
+      requirements: {
+        eventType: inquiry.eventType || 'Event Shoot',
+        eventDate,
+        eventTime: inquiry.eventTime || '',
+        venue: inquiry.venue || inquiry.address || '',
+        numberOfDays: 1,
+        numberOfCameras: 1,
+        droneRequired: servicesList.toLowerCase().includes('drone'),
+        ledWallRequired: servicesList.toLowerCase().includes('led'),
+        craneRequired: servicesList.toLowerCase().includes('crane') || servicesList.toLowerCase().includes('jib'),
+        liveStreamingRequired: servicesList.toLowerCase().includes('stream'),
+        photoEditingRequired: true,
+        albumDesignRequired: servicesList.toLowerCase().includes('album'),
+        albumPrintingRequired: servicesList.toLowerCase().includes('print') || servicesList.toLowerCase().includes('album'),
+        videoEditingRequired: servicesList.toLowerCase().includes('video') || servicesList.toLowerCase().includes('cinematic'),
+        highlightReelRequired: servicesList.toLowerCase().includes('reel') || servicesList.toLowerCase().includes('highlight'),
+        requiredDeliveryDate: deliveryDate,
+        specialInstructions: inquiry.notes || '',
+      },
+      updatedBy,
+    });
+
+    await dbInquiries.updateStatus(
+      inquiry.id,
+      'confirmed',
+      updatedBy,
+      `Converted to Booking (${bookingId})`,
+      {
+        convertedBookingId: bookingId,
+        contactedAt: inquiry.contactedAt || now,
+      }
+    );
+
+    return { bookingId, customerId };
   },
 
   delete: async (id: string): Promise<void> => {
@@ -1516,6 +1769,260 @@ export const dbInquiries = {
       handleFirestoreError(error, OperationType.DELETE, `studios/${studioId}/inquiries/${id}`);
       throw error;
     }
+  },
+};
+
+// ==========================================
+// 10b. PUBLIC STUDIO CATALOG & PUBLIC INQUIRY SUBMISSION
+// ==========================================
+
+function safePublicImageUrl(url?: string, maxLen = 120000): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > maxLen) return undefined;
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('data:image/')) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+export const dbPublicCatalog = {
+  sync: async (
+    studioId: string,
+    studioProfile: any,
+    categories: ServiceCategory[],
+    services: StudioService[],
+    packages: StudioPackage[]
+  ): Promise<void> => {
+    if (!studioId || studioId === 'admin') return;
+    const now = new Date().toISOString();
+
+    const publicCategories: PublicCatalogCategory[] = categories
+      .filter((c) => c.status !== 'Inactive')
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        description: c.description || '',
+        displayOrder: Number(c.displayOrder || 0),
+      }))
+      .sort((a, b) => a.displayOrder - b.displayOrder);
+
+    const publicServices: PublicCatalogService[] = services
+      .filter((s) => s.status !== 'archived' && s.isAvailable !== false)
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        categoryId: s.categoryId || '',
+        categoryName: s.categoryName || 'General',
+        shortDescription: s.shortDescription || '',
+        fullDescription: s.fullDescription || '',
+        basePrice: Number(s.sellingCost ?? s.basePrice ?? 0),
+        sellingCost: Number(s.sellingCost ?? s.basePrice ?? 0),
+        unit: s.unit || '',
+        isFeatured: Boolean(s.isFeatured),
+        popularBadge: Boolean(s.popularBadge),
+      }));
+
+    const publicPackages: PublicCatalogPackage[] = packages.map((p) => ({
+      id: p.id,
+      packageName: p.packageName,
+      description: p.description || '',
+      packagePrice: Number(p.packagePrice || 0),
+      discount: Number(p.discount || 0),
+      coverPhoto: safePublicImageUrl(p.coverPhoto, 90000),
+      includedServices: (p.includedServices || []).map((item) => ({
+        serviceId: item.serviceId || '',
+        serviceName: item.serviceName || '',
+        quantity: Number(item.quantity || 1),
+        variantName: item.variantName || '',
+        unitPrice: Number(item.unitPrice || 0),
+      })),
+    }));
+
+    const studioName = resolveStudioDisplayName(studioProfile) || 'Lens Master Studio';
+    const payload: PublicStudioCatalog = {
+      studioId,
+      studioName,
+      tagline: (studioProfile?.tagline || 'Photography, Cinematography & Printing Studio').toString().slice(0, 140),
+      logoUrl: safePublicImageUrl(studioProfile?.studioLogo, 90000),
+      phone: (studioProfile?.phone || studioProfile?.mobile || studioProfile?.mobileNumber || '').toString().slice(0, 24),
+      whatsapp: (studioProfile?.whatsapp || studioProfile?.whatsappNumber || studioProfile?.phone || studioProfile?.mobile || '').toString().slice(0, 24),
+      email: (studioProfile?.email || studioProfile?.ownerEmail || '').toString().slice(0, 140),
+      address: (studioProfile?.address || '').toString().slice(0, 280),
+      city: (studioProfile?.city || '').toString().slice(0, 80),
+      categories: publicCategories,
+      services: publicServices,
+      packages: publicPackages,
+      updatedAt: now,
+    };
+
+    const docRef = doc(db, 'public_catalog', studioId);
+    await setDoc(docRef, cleanUndefined(payload));
+  },
+
+  getPublic: async (studioId: string): Promise<PublicStudioCatalog | null> => {
+    if (!db || !studioId) return null;
+    try {
+      const snap = await getDoc(doc(db, 'public_catalog', studioId));
+      if (!snap.exists()) return null;
+      return snap.data() as PublicStudioCatalog;
+    } catch (error) {
+      console.error('Failed to load public catalog:', error);
+      throw error;
+    }
+  },
+
+  subscribePublic: (
+    studioId: string,
+    callback: (catalog: PublicStudioCatalog | null) => void,
+    onError?: (err: Error) => void
+  ) => {
+    if (!db || !studioId) {
+      callback(null);
+      return () => {};
+    }
+    const docRef = doc(db, 'public_catalog', studioId);
+    return onSnapshot(
+      docRef,
+      (snap) => {
+        callback(snap.exists() ? (snap.data() as PublicStudioCatalog) : null);
+      },
+      (err) => {
+        console.error('Public catalog listener error:', err);
+        if (onError) onError(err instanceof Error ? err : new Error(String(err)));
+      }
+    );
+  },
+};
+
+export interface PublicInquirySubmissionInput {
+  customerName: string;
+  mobileNumber: string;
+  whatsappNumber?: string;
+  email?: string;
+  address?: string;
+  eventCategory: string;
+  eventType: string;
+  eventDate: string;
+  eventTime?: string;
+  venue?: string;
+  source: string;
+  sourceDetail?: string;
+  budget?: number;
+  notes?: string;
+  interestedServices?: string[];
+  selectedPackageId?: string;
+  selectedPackageName?: string;
+  selectedPackagePrice?: number;
+  selectedPackageDeliverables?: string[];
+  customRequirement?: boolean;
+  preferredContactMethod?: 'call' | 'whatsapp' | 'email' | 'any';
+  preferredContactTime?: string;
+  attachments?: InquiryAttachment[];
+  clientSubmissionToken?: string;
+}
+
+export const dbPublicInquiries = {
+  submit: async (
+    studioId: string,
+    input: PublicInquirySubmissionInput
+  ): Promise<{ id: string; inquiryNumber: string; submittedAt: string }> => {
+    if (!db) throw new Error('Database connection is unavailable. Please try again later.');
+    if (!studioId || !/^[a-zA-Z0-9_-]{3,128}$/.test(studioId)) {
+      throw new Error('Invalid studio inquiry link.');
+    }
+    const name = (input.customerName || '').trim();
+    if (name.length < 2) throw new Error('Please enter your full name.');
+    const phoneCheck = validateMobileNumber(input.mobileNumber);
+    if (!phoneCheck.valid) throw new Error(phoneCheck.error || 'Please enter a valid mobile number.');
+
+    const colRef = collection(db, 'studios', studioId, 'inquiries');
+    const newDocRef = doc(colRef);
+    const now = new Date().toISOString();
+    const inquiryDate = now.split('T')[0];
+    const inquiryNumber = generateInquiryNumber(new Date());
+
+    const allowedSources = ['qr', 'instagram', 'whatsapp', 'facebook', 'website', 'direct'];
+    const normalizedSrc = normalizeInquirySource(input.source);
+    const safeSource = allowedSources.includes(normalizedSrc) ? normalizedSrc : 'direct';
+
+    const safeAttachments = (input.attachments || [])
+      .slice(0, 3)
+      .filter((a) => a && typeof a.url === 'string' && a.url.length <= 220000)
+      .map((a) => ({
+        id: (a.id || `att-${Date.now()}`).slice(0, 60),
+        name: (a.name || 'reference.jpg').slice(0, 120),
+        url: a.url,
+        type: (a.type || 'image/jpeg').slice(0, 60),
+        size: (a.size || '').slice(0, 32),
+        uploadedAt: a.uploadedAt || now,
+      }));
+
+    // Strict allowlisted keys matching firestore.rules isValidPublicInquiryCreate
+    const docPayload: Record<string, any> = {
+      id: newDocRef.id,
+      studioId,
+      inquiryNumber,
+      inquiryDate,
+      customerName: name.slice(0, 120),
+      mobileNumber: input.mobileNumber.trim().slice(0, 20),
+      eventType: (input.eventType || input.eventCategory || 'Photography Inquiry').trim().slice(0, 120),
+      eventDate: (input.eventDate || '').trim().slice(0, 20),
+      source: safeSource,
+      status: 'new',
+      submittedFromPublic: true,
+      history: [
+        {
+          id: `hist-${Date.now()}`,
+          toStatus: 'new',
+          timestamp: now,
+          updatedBy: 'Public Inquiry Form',
+          notes: `Submitted via ${safeSource.toUpperCase()} inquiry link`,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (input.whatsappNumber?.trim()) docPayload.whatsappNumber = input.whatsappNumber.trim().slice(0, 20);
+    if (input.email?.trim()) docPayload.email = input.email.trim().slice(0, 160);
+    if (input.address?.trim()) docPayload.address = input.address.trim().slice(0, 300);
+    if (input.eventCategory?.trim()) docPayload.eventCategory = input.eventCategory.trim().slice(0, 120);
+    if (input.eventTime?.trim()) docPayload.eventTime = input.eventTime.trim().slice(0, 30);
+    if (input.venue?.trim()) docPayload.venue = input.venue.trim().slice(0, 240);
+    if (input.sourceDetail?.trim()) docPayload.sourceDetail = input.sourceDetail.trim().slice(0, 120);
+    if (typeof input.budget === 'number' && Number.isFinite(input.budget) && input.budget >= 0) {
+      docPayload.budget = Math.min(100000000, Math.round(input.budget));
+    }
+    if (input.notes?.trim()) docPayload.notes = input.notes.trim().slice(0, 3000);
+    if (Array.isArray(input.interestedServices) && input.interestedServices.length > 0) {
+      docPayload.interestedServices = input.interestedServices
+        .filter((s) => typeof s === 'string' && s.trim().length > 0)
+        .slice(0, 30)
+        .map((s) => s.trim().slice(0, 100));
+    }
+    if (input.selectedPackageId?.trim()) docPayload.selectedPackageId = input.selectedPackageId.trim().slice(0, 128);
+    if (input.selectedPackageName?.trim()) docPayload.selectedPackageName = input.selectedPackageName.trim().slice(0, 180);
+    if (typeof input.selectedPackagePrice === 'number' && Number.isFinite(input.selectedPackagePrice) && input.selectedPackagePrice >= 0) {
+      docPayload.selectedPackagePrice = Math.min(100000000, Math.round(input.selectedPackagePrice));
+    }
+    if (Array.isArray(input.selectedPackageDeliverables) && input.selectedPackageDeliverables.length > 0) {
+      docPayload.selectedPackageDeliverables = input.selectedPackageDeliverables
+        .filter((d) => typeof d === 'string' && d.trim().length > 0)
+        .slice(0, 40)
+        .map((d) => d.trim().slice(0, 120));
+    }
+    if (typeof input.customRequirement === 'boolean') docPayload.customRequirement = input.customRequirement;
+    if (input.preferredContactMethod && ['call', 'whatsapp', 'email', 'any'].includes(input.preferredContactMethod)) {
+      docPayload.preferredContactMethod = input.preferredContactMethod;
+    }
+    if (input.preferredContactTime?.trim()) docPayload.preferredContactTime = input.preferredContactTime.trim().slice(0, 80);
+    if (safeAttachments.length > 0) docPayload.attachments = safeAttachments;
+    if (input.clientSubmissionToken?.trim()) docPayload.clientSubmissionToken = input.clientSubmissionToken.trim().slice(0, 120);
+
+    await setDoc(newDocRef, cleanUndefined(docPayload));
+    return { id: newDocRef.id, inquiryNumber, submittedAt: now };
   },
 };
 
