@@ -37,17 +37,20 @@ import {
   Receipt,
   Printer,
   Clock,
-  Download
+  Download,
+  Crown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { dbAdmin, dbSystemSettings, dbPlatformPayments, DEFAULT_PLATFORM_PAYMENT_SETTINGS, resolveStudioDisplayName } from '../services/dbService';
+import { dbAdmin, dbSystemSettings, dbPlatformPayments, dbSubscriptionPlans, DEFAULT_PLATFORM_PAYMENT_SETTINGS, resolveStudioDisplayName } from '../services/dbService';
 import defaultAppLogo from '../assets/logo.jpg';
 import { sendPasswordResetEmail, getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth, firebaseConfig } from '../firebase';
 import { initializeApp, getApps } from 'firebase/app';
-import { PlatformPaymentSettings, SubscriptionPaymentRecord } from '../types';
+import { PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionPlanConfig } from '../types';
 import { printElement } from '../utils/printPdfUtils';
 import { validateUpiId, generateUpiQrDataUrl, downloadQrDataUrl } from '../utils/upiQrUtils';
+import { DEFAULT_SUBSCRIPTION_PLANS, resolvePlanEstimatedPrice } from '../utils/subscriptionPlanUtils';
+import SubscriptionPlansManager from './SubscriptionPlansManager';
 
 interface AdminDashboardProps {
   currentAdminRole: 'admin' | 'super_admin';
@@ -60,7 +63,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
-    'studios' | 'payment_requests' | 'payment_settings' | 'users' | 'tools' | 'logs'
+    'studios' | 'payment_requests' | 'subscription_plans' | 'payment_settings' | 'users' | 'tools' | 'logs'
   >('studios');
   
   // Application logo branding state
@@ -86,6 +89,8 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
   const [rejectingPayment, setRejectingPayment] = useState<SubscriptionPaymentRecord | null>(null);
   const [rejectionReasonInput, setRejectionReasonInput] = useState('');
   const [receiptPayment, setReceiptPayment] = useState<SubscriptionPaymentRecord | null>(null);
+  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlanConfig[]>(DEFAULT_SUBSCRIPTION_PLANS);
+  const [plansMeta, setPlansMeta] = useState<{ updatedAt?: string; updatedBy?: string }>({});
 
   useEffect(() => {
     const unsub = dbSystemSettings.subscribeBranding((b) => {
@@ -106,11 +111,31 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
     const unsubPayments = dbPlatformPayments.subscribeAllPaymentRequests((reqs) => {
       setPaymentRequests(reqs);
     });
+    const unsubPlans = dbSubscriptionPlans.subscribe((plans, meta) => {
+      setSubscriptionPlans(plans);
+      setPlansMeta(meta);
+    });
     return () => {
       unsubSettings();
       unsubPayments();
+      unsubPlans();
     };
   }, []);
+
+  const handleSaveSubscriptionPlans = async (updatedPlans: SubscriptionPlanConfig[]) => {
+    const adminEmail = auth?.currentUser?.email || 'admin@lensmaster.com';
+    const saved = await dbSubscriptionPlans.save(updatedPlans, adminEmail);
+    setSubscriptionPlans(saved);
+    setFormSuccess('Subscription plans, prices, and discounts updated live across the platform!');
+  };
+
+  const handleResetSubscriptionPlans = async (): Promise<SubscriptionPlanConfig[]> => {
+    const adminEmail = auth?.currentUser?.email || 'admin@lensmaster.com';
+    const reset = await dbSubscriptionPlans.resetDefaults(adminEmail);
+    setSubscriptionPlans(reset);
+    setFormSuccess('Subscription plans reset to defaults (Free 15d, ₹249, ₹599, ₹999).');
+    return reset;
+  };
 
   // Automatically regenerate UPI QR code whenever UPI ID, Account Holder Name, or UPI toggle changes
   useEffect(() => {
@@ -819,11 +844,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
   const totalSubRevenue = verifiedPaymentRevenue > 0
     ? verifiedPaymentRevenue
     : studios.reduce((acc, curr) => {
-        const planLower = (curr.plan || '').toLowerCase();
-        if (planLower.includes('enterprise')) return acc + 4999;
-        if (planLower.includes('premium')) return acc + 2499;
-        if (planLower.includes('basic')) return acc + 299;
-        return acc;
+        return acc + resolvePlanEstimatedPrice(curr.plan, subscriptionPlans);
       }, 0);
 
   return (
@@ -954,6 +975,15 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                 {pendingPaymentsCount} Pending
               </span>
             )}
+          </button>
+          <button
+            onClick={() => setActiveTab('subscription_plans')}
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 flex items-center gap-2 ${
+              activeTab === 'subscription_plans' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Crown className="h-4 w-4" />
+            Subscription Plans ({subscriptionPlans.length})
           </button>
           <button
             onClick={() => setActiveTab('payment_settings')}
@@ -2068,6 +2098,18 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                 </form>
               )}
 
+              {/* SUBSCRIPTION PLANS, PRICING & DISCOUNTS TAB */}
+              {activeTab === 'subscription_plans' && (
+                <SubscriptionPlansManager
+                  plans={subscriptionPlans}
+                  onSave={handleSaveSubscriptionPlans}
+                  onReset={handleResetSubscriptionPlans}
+                  isSuper={isSuper}
+                  lastUpdatedAt={plansMeta.updatedAt}
+                  lastUpdatedBy={plansMeta.updatedBy}
+                />
+              )}
+
               {/* ACTION AUDIT LOGS TAB */}
               {activeTab === 'logs' && (
                 <div className="space-y-4">
@@ -2216,10 +2258,11 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       onChange={(e) => setNewStudio({...newStudio, plan: e.target.value})}
                       className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2.5 py-2 text-xs text-white"
                     >
-                      <option value="Free Trial">Free Trial (15 Days)</option>
-                      <option value="Basic Monthly">Basic Monthly</option>
-                      <option value="Premium Annual">Premium Annual</option>
-                      <option value="Enterprise Tier">Enterprise Tier</option>
+                      {subscriptionPlans.map((p) => (
+                        <option key={p.id} value={p.planId}>
+                          {p.name} ({p.durationLabel})
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -2349,13 +2392,13 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       onChange={(e) => setEditingStudio({...editingStudio, plan: e.target.value})}
                       className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2 py-2 text-xs text-white"
                     >
-                      <option value="Free Trial">Free Trial</option>
-                      <option value="Basic Monthly">Basic Monthly</option>
-                      <option value="Premium Monthly">Premium Monthly</option>
-                      <option value="Premium Annual">Premium Annual</option>
-                      <option value="Enterprise Tier">Enterprise Tier</option>
+                      {subscriptionPlans.map((p) => (
+                        <option key={p.id} value={p.planId}>
+                          {p.name} ({p.durationLabel})
+                        </option>
+                      ))}
                       {editingStudio.plan &&
-                        !['Free Trial', 'Basic Monthly', 'Premium Monthly', 'Premium Annual', 'Enterprise Tier'].includes(editingStudio.plan) && (
+                        !subscriptionPlans.some((p) => p.planId === editingStudio.plan) && (
                           <option value={editingStudio.plan}>{editingStudio.plan}</option>
                         )}
                     </select>

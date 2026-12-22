@@ -269,7 +269,7 @@
     },
     "/platform_settings/{settingId}": {
       "schema": "PlatformPaymentSettings",
-      "description": "Super Admin payment gateway / UPI & bank account configuration"
+      "description": "Super Admin payment gateway / UPI & bank account configuration and dynamic subscription plans config (subscription_plans)"
     },
     "/subscription_payments/{paymentId}": {
       "schema": "SubscriptionPayment",

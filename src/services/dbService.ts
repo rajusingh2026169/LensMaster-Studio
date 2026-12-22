@@ -17,9 +17,10 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../firebase';
-import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus, PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionBillingDuration, PaymentMethod, FollowUpLog, InquiryInternalNote, InquiryAttachment, PublicStudioCatalog, PublicCatalogCategory, PublicCatalogService, PublicCatalogPackage } from '../types';
+import { Customer, Booking, Invoice, Expense, InventoryItem, Employee, Team, TeamAssignment, CalendarItem, Inquiry, Quotation, PaymentRecord, WorkOrder, AttendanceRecord, SalaryRecord, LeaveRequest, EmployeeJobAssignment, ServiceCategory, StudioService, StudioPackage, StatusHistoryItem, BookingStatus, InquiryStatus, QuotationStatus, PaymentStatus, InvoiceStatus, PlatformPaymentSettings, SubscriptionPaymentRecord, SubscriptionBillingDuration, PaymentMethod, FollowUpLog, InquiryInternalNote, InquiryAttachment, PublicStudioCatalog, PublicCatalogCategory, PublicCatalogService, PublicCatalogPackage, SubscriptionPlanConfig } from '../types';
 import { derivePaymentStatusAfterCollection, generateReceiptNumber, getBookingOrderNumber, roundCurrency } from '../utils/paymentUtils';
 import { generateInquiryNumber, cleanPhoneDigits, validateMobileNumber, normalizeInquirySource } from '../utils/inquiryUtils';
+import { DEFAULT_SUBSCRIPTION_PLANS, normalizeSubscriptionPlans } from '../utils/subscriptionPlanUtils';
 
 /**
  * Utility function to recursively strip keys with `undefined` values from an object.
@@ -4426,6 +4427,74 @@ export const dbPlatformPayments = {
   }
 };
 
+export interface SubscriptionPlansSettingsDoc {
+  plans: SubscriptionPlanConfig[];
+  updatedAt?: string;
+  updatedBy?: string;
+}
 
+const SUBSCRIPTION_PLANS_DOC_REF = () => doc(db, 'platform_settings', 'subscription_plans');
 
+export const dbSubscriptionPlans = {
+  subscribe: (
+    onChange: (plans: SubscriptionPlanConfig[], meta: { updatedAt?: string; updatedBy?: string }) => void
+  ) => {
+    return onSnapshot(
+      SUBSCRIPTION_PLANS_DOC_REF(),
+      (snap) => {
+        if (!snap.exists()) {
+          onChange(DEFAULT_SUBSCRIPTION_PLANS, {});
+          return;
+        }
+        const data = snap.data() as SubscriptionPlansSettingsDoc;
+        onChange(normalizeSubscriptionPlans(data?.plans), {
+          updatedAt: data?.updatedAt,
+          updatedBy: data?.updatedBy
+        });
+      },
+      (err) => {
+        console.warn('Could not subscribe to subscription_plans, falling back to defaults:', err);
+        onChange(DEFAULT_SUBSCRIPTION_PLANS, {});
+      }
+    );
+  },
 
+  getAll: async (): Promise<{ plans: SubscriptionPlanConfig[]; updatedAt?: string; updatedBy?: string }> => {
+    const snap = await getDoc(SUBSCRIPTION_PLANS_DOC_REF());
+    if (!snap.exists()) {
+      return { plans: DEFAULT_SUBSCRIPTION_PLANS };
+    }
+    const data = snap.data() as SubscriptionPlansSettingsDoc;
+    return {
+      plans: normalizeSubscriptionPlans(data?.plans),
+      updatedAt: data?.updatedAt,
+      updatedBy: data?.updatedBy
+    };
+  },
+
+  save: async (plans: SubscriptionPlanConfig[], adminEmail: string): Promise<SubscriptionPlanConfig[]> => {
+    const normalized = normalizeSubscriptionPlans(plans);
+    const now = new Date().toISOString();
+    const payload: SubscriptionPlansSettingsDoc = {
+      plans: normalized,
+      updatedAt: now,
+      updatedBy: adminEmail || 'admin@lensmaster.com'
+    };
+    await setDoc(SUBSCRIPTION_PLANS_DOC_REF(), cleanUndefined(payload), { merge: true });
+
+    await dbAdmin.logAction(
+      'SUBSCRIPTION_PLANS_UPDATED',
+      `Updated ${normalized.length} subscription plans and pricing/discount settings by ${adminEmail || 'admin'}`
+    );
+
+    return normalized;
+  },
+
+  resetDefaults: async (adminEmail: string): Promise<SubscriptionPlanConfig[]> => {
+    const freshDefaults = DEFAULT_SUBSCRIPTION_PLANS.map((p) => ({
+      ...p,
+      features: [...p.features]
+    }));
+    return dbSubscriptionPlans.save(freshDefaults, adminEmail);
+  }
+};

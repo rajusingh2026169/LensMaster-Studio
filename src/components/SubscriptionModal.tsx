@@ -24,13 +24,18 @@ import {
 import { uploadPaymentProof } from '../firebase';
 import {
   dbPlatformPayments,
+  dbSubscriptionPlans,
   DEFAULT_PLATFORM_PAYMENT_SETTINGS
 } from '../services/dbService';
 import {
   PlatformPaymentSettings,
-  SubscriptionBillingDuration,
-  SubscriptionPaymentRecord
+  SubscriptionPaymentRecord,
+  SubscriptionPlanConfig
 } from '../types';
+import {
+  calculateEffectivePlanPrice,
+  DEFAULT_SUBSCRIPTION_PLANS
+} from '../utils/subscriptionPlanUtils';
 import { printElement, downloadElementAsPDF } from '../utils/printPdfUtils';
 import {
   validateUpiId,
@@ -52,97 +57,6 @@ interface SubscriptionModalProps {
   };
 }
 
-interface DurationTierPrice {
-  duration: SubscriptionBillingDuration;
-  label: string;
-  validityDays: number;
-  amount: number;
-  planId: string;
-}
-
-interface PlanCatalogItem {
-  key: 'trial' | 'basic' | 'premium' | 'enterprise';
-  name: string;
-  audience: string;
-  isTrial?: boolean;
-  isPremium: boolean;
-  defaultDuration: SubscriptionBillingDuration;
-  limits: {
-    clients: string;
-    bookings: string;
-    team: string;
-  };
-  features: string[];
-  durations: DurationTierPrice[];
-}
-
-const PLAN_CATALOG: PlanCatalogItem[] = [
-  {
-    key: 'trial',
-    name: 'Free Trial',
-    audience: 'For trying out LensMaster',
-    isTrial: true,
-    isPremium: false,
-    defaultDuration: '1_month',
-    limits: { clients: '50 Clients', bookings: '25 Bookings / mo', team: '3 Staff' },
-    features: ['Core CRM & Enquiries', 'Quotations & Basic Invoices', 'Event Calendar'],
-    durations: [
-      {
-        duration: '1_month',
-        label: '15 Days Trial',
-        validityDays: 15,
-        amount: 0,
-        planId: 'Free Trial'
-      }
-    ]
-  },
-  {
-    key: 'basic',
-    name: 'Basic Plan',
-    audience: 'For growing local studios',
-    isPremium: false,
-    defaultDuration: '1_month',
-    limits: { clients: '500 Clients', bookings: '150 Bookings / mo', team: '10 Staff' },
-    features: ['GST Tax Invoices & PDF', 'Inventory & Expense Logs', 'WhatsApp Client Sharing'],
-    durations: [
-      { duration: '1_month', label: '1 Month', validityDays: 30, amount: 299, planId: 'Basic Monthly' },
-      { duration: '3_months', label: '3 Months', validityDays: 90, amount: 849, planId: 'Basic Quarterly' },
-      { duration: '6_months', label: '6 Months', validityDays: 180, amount: 1599, planId: 'Basic Half-Yearly' },
-      { duration: '1_year', label: '1 Year', validityDays: 365, amount: 2899, planId: 'Basic Annual' }
-    ]
-  },
-  {
-    key: 'premium',
-    name: 'Premium Plan',
-    audience: 'For full-scale studios & print labs',
-    isPremium: true,
-    defaultDuration: '1_year',
-    limits: { clients: 'Unlimited Clients', bookings: 'Unlimited Bookings', team: '30 Staff' },
-    features: ['Post Production Work Orders', 'Team Payroll & Attendance', 'Profit & Sales Reports'],
-    durations: [
-      { duration: '1_month', label: '1 Month', validityDays: 30, amount: 349, planId: 'Premium Monthly' },
-      { duration: '3_months', label: '3 Months', validityDays: 90, amount: 949, planId: 'Premium Quarterly' },
-      { duration: '6_months', label: '6 Months', validityDays: 180, amount: 1699, planId: 'Premium Half-Yearly' },
-      { duration: '1_year', label: '1 Year', validityDays: 365, amount: 2499, planId: 'Premium Annual' }
-    ]
-  },
-  {
-    key: 'enterprise',
-    name: 'Enterprise Tier',
-    audience: 'For multi-crew production houses',
-    isPremium: true,
-    defaultDuration: '1_year',
-    limits: { clients: 'Unlimited Clients', bookings: 'Unlimited Bookings', team: 'Unlimited Staff' },
-    features: ['Dedicated Cloud Backup', 'Custom Branding & Signatures', 'Priority Onboarding'],
-    durations: [
-      { duration: '1_month', label: '1 Month', validityDays: 30, amount: 599, planId: 'Enterprise Monthly' },
-      { duration: '3_months', label: '3 Months', validityDays: 90, amount: 1699, planId: 'Enterprise Quarterly' },
-      { duration: '6_months', label: '6 Months', validityDays: 180, amount: 2999, planId: 'Enterprise Half-Yearly' },
-      { duration: '1_year', label: '1 Year', validityDays: 365, amount: 4999, planId: 'Enterprise Tier' }
-    ]
-  }
-];
-
 export default function SubscriptionModal({
   isOpen,
   onClose,
@@ -153,18 +67,10 @@ export default function SubscriptionModal({
   const { showSuccess, showError } = useToast();
 
   const [viewMode, setViewMode] = useState<'plans' | 'checkout' | 'history'>('plans');
-  const [selectedDurationByPlan, setSelectedDurationByPlan] = useState<
-    Record<string, SubscriptionBillingDuration>
-  >({
-    basic: '1_month',
-    premium: '1_year',
-    enterprise: '1_year'
-  });
-
-  const [checkoutSelection, setCheckoutSelection] = useState<{
-    plan: PlanCatalogItem;
-    tier: DurationTierPrice;
-  } | null>(null);
+  const [plansCatalog, setPlansCatalog] = useState<SubscriptionPlanConfig[]>(
+    DEFAULT_SUBSCRIPTION_PLANS
+  );
+  const [checkoutSelection, setCheckoutSelection] = useState<SubscriptionPlanConfig | null>(null);
 
   const [platformSettings, setPlatformSettings] = useState<PlatformPaymentSettings>({
     ...DEFAULT_PLATFORM_PAYMENT_SETTINGS
@@ -202,11 +108,15 @@ export default function SubscriptionModal({
         setPaymentMethod('upi');
       }
     });
+    const unsubPlans = dbSubscriptionPlans.subscribe((plans) => {
+      setPlansCatalog(plans.filter((p) => p.isActive));
+    });
     const unsubPayments = dbPlatformPayments.subscribeStudioPayments(studioId, (list) => {
       setStudioPayments(list);
     });
     return () => {
       unsubSettings();
+      unsubPlans();
       unsubPayments();
     };
   }, [isOpen, studioId]);
@@ -247,15 +157,23 @@ export default function SubscriptionModal({
       setGeneratingQr(true);
       setQrError(null);
       try {
+        const pricing = calculateEffectivePlanPrice(checkoutSelection);
+        if (pricing.finalPrice <= 0) {
+          setGeneratedQrDataUrl('');
+          setGeneratedUpiUri('');
+          setQrError('Payable amount is ₹0. Contact Super Admin for direct activation.');
+          setGeneratingQr(false);
+          return;
+        }
         const refCode =
           checkoutTxRef ||
           `LM${(studioId || 'STD').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
-        const note = `LensMaster ${checkoutSelection.tier.planId} ${studioName.slice(0, 20)}`;
+        const note = `LensMaster ${checkoutSelection.planId} ${studioName.slice(0, 20)}`;
 
         const result = await generateUpiQrDataUrl({
           upiId: check.normalized,
           accountName: platformSettings.accountHolderName || 'LensMaster Studio',
-          amount: checkoutSelection.tier.amount,
+          amount: pricing.finalPrice,
           transactionNote: note,
           transactionRef: refCode,
           width: 320
@@ -314,26 +232,25 @@ export default function SubscriptionModal({
 
   if (!isOpen) return null;
 
-  const getSelectedTier = (plan: PlanCatalogItem): DurationTierPrice => {
-    const dur = selectedDurationByPlan[plan.key] || plan.defaultDuration;
-    return plan.durations.find((d) => d.duration === dur) || plan.durations[0];
-  };
-
   const createCheckoutRef = (planId: string) => {
     const prefix = (studioId || 'STD').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
     const tag = planId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
     return `LM${prefix}${tag}${Date.now().toString().slice(-4)}`;
   };
 
-  const handleOpenCheckout = (plan: PlanCatalogItem, tier: DurationTierPrice) => {
-    if (plan.isTrial || tier.amount <= 0) return;
+  const handleOpenCheckout = (plan: SubscriptionPlanConfig) => {
+    const pricing = calculateEffectivePlanPrice(plan);
+    if (plan.isTrial || pricing.finalPrice <= 0) {
+      showError('This plan is currently ₹0. Contact Super Admin for direct activation.');
+      return;
+    }
     if (pendingPayment) {
       showError('You already have a pending payment verification request. Please wait for Super Admin review.');
       setViewMode('history');
       return;
     }
-    setCheckoutSelection({ plan, tier });
-    setCheckoutTxRef(createCheckoutRef(tier.planId));
+    setCheckoutSelection(plan);
+    setCheckoutTxRef(createCheckoutRef(plan.planId));
     if (platformSettings.upiEnabled) {
       setPaymentMethod('upi');
     } else if (platformSettings.bankTransferEnabled) {
@@ -348,20 +265,18 @@ export default function SubscriptionModal({
   };
 
   const handleResubmitRejected = (rejected: SubscriptionPaymentRecord) => {
+    const paidPlans = plansCatalog.filter((p) => !p.isTrial);
     const matchedPlan =
-      PLAN_CATALOG.find((p) =>
-        rejected.planId.toLowerCase().includes(p.key) ||
-        rejected.planName.toLowerCase().includes(p.key)
-      ) || PLAN_CATALOG[2];
-    const matchedTier =
-      matchedPlan.durations.find((d) => d.duration === rejected.billingDuration) ||
-      matchedPlan.durations[matchedPlan.durations.length - 1];
-    setSelectedDurationByPlan((prev) => ({
-      ...prev,
-      [matchedPlan.key]: matchedTier.duration
-    }));
-    setCheckoutSelection({ plan: matchedPlan, tier: matchedTier });
-    setCheckoutTxRef(createCheckoutRef(matchedTier.planId));
+      paidPlans.find(
+        (p) =>
+          p.planId.toLowerCase() === (rejected.planId || '').toLowerCase() ||
+          p.billingDuration === rejected.billingDuration
+      ) ||
+      paidPlans[paidPlans.length - 1] ||
+      DEFAULT_SUBSCRIPTION_PLANS[DEFAULT_SUBSCRIPTION_PLANS.length - 1];
+
+    setCheckoutSelection(matchedPlan);
+    setCheckoutTxRef(createCheckoutRef(matchedPlan.planId));
     if (platformSettings.upiEnabled) {
       setPaymentMethod('upi');
     } else if (platformSettings.bankTransferEnabled) {
@@ -445,6 +360,12 @@ export default function SubscriptionModal({
       return;
     }
 
+    const checkoutPricing = calculateEffectivePlanPrice(checkoutSelection);
+    if (checkoutPricing.finalPrice <= 0) {
+      showError('Payable amount is ₹0. Contact Super Admin to activate this plan.');
+      return;
+    }
+
     setSubmittingPayment(true);
     try {
       await dbPlatformPayments.submitPaymentRequest({
@@ -452,12 +373,12 @@ export default function SubscriptionModal({
         studioName,
         studioEmail: studioProfile?.email || '',
         studioMobile: studioProfile?.mobileNumber || '',
-        planId: checkoutSelection.tier.planId,
-        planName: `${checkoutSelection.plan.name} (${checkoutSelection.tier.label})`,
-        billingDuration: checkoutSelection.tier.duration,
-        billingDurationLabel: checkoutSelection.tier.label,
-        validityDays: checkoutSelection.tier.validityDays,
-        amount: checkoutSelection.tier.amount,
+        planId: checkoutSelection.planId,
+        planName: `${checkoutSelection.name} (${checkoutSelection.durationLabel})`,
+        billingDuration: checkoutSelection.billingDuration,
+        billingDurationLabel: checkoutSelection.durationLabel,
+        validityDays: checkoutSelection.validityDays,
+        amount: checkoutPricing.finalPrice,
         paymentMethod,
         transactionId: cleanUtr,
         paymentProofUrl: proofUrl,
@@ -624,19 +545,22 @@ export default function SubscriptionModal({
 
           {/* VIEW 1: PLANS GRID */}
           {viewMode === 'plans' && (
-            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {PLAN_CATALOG.map((plan) => {
-                const selectedTier = getSelectedTier(plan);
+            <div className={`p-6 grid grid-cols-1 sm:grid-cols-2 ${plansCatalog.length <= 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4`}>
+              {plansCatalog.map((plan) => {
+                const pricing = calculateEffectivePlanPrice(plan);
                 const isCurrent =
-                  currentPlan.toLowerCase() === selectedTier.planId.toLowerCase() ||
+                  currentPlan.toLowerCase() === plan.planId.toLowerCase() ||
+                  currentPlan.toLowerCase() === plan.name.toLowerCase() ||
                   (plan.isTrial && currentPlan.toLowerCase().includes('trial'));
 
                 return (
                   <div
-                    key={plan.key}
+                    key={plan.id}
                     className={`rounded-2xl border p-4 flex flex-col justify-between transition ${
                       isCurrent
                         ? 'border-blue-600 bg-blue-50/30 ring-1 ring-blue-600/20'
+                        : plan.badgeText
+                        ? 'border-indigo-300 bg-white ring-1 ring-indigo-500/10 hover:border-indigo-400'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
@@ -644,47 +568,39 @@ export default function SubscriptionModal({
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="text-sm font-bold text-slate-900">{plan.name}</h3>
-                          {isCurrent && (
+                          {isCurrent ? (
                             <span className="text-[11px] font-semibold text-blue-700">Active</span>
-                          )}
+                          ) : plan.badgeText ? (
+                            <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md whitespace-nowrap">
+                              {plan.badgeText}
+                            </span>
+                          ) : null}
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">{plan.audience}</p>
                       </div>
 
-                      {/* Billing Duration Selector */}
-                      {!plan.isTrial && (
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                            Billing Duration
-                          </label>
-                          <select
-                            value={selectedTier.duration}
-                            onChange={(e) =>
-                              setSelectedDurationByPlan((prev) => ({
-                                ...prev,
-                                [plan.key]: e.target.value as SubscriptionBillingDuration
-                              }))
-                            }
-                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                          >
-                            {plan.durations.map((d) => (
-                              <option key={d.duration} value={d.duration}>
-                                {d.label} — ₹{d.amount.toLocaleString('en-IN')}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-
                       <div className="pt-1">
+                        {pricing.hasDiscount && (
+                          <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                            <span className="text-xs font-semibold text-slate-400 line-through tabular-nums">
+                              ₹{pricing.basePrice.toLocaleString('en-IN')}
+                            </span>
+                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                              {plan.discountLabel ||
+                                (plan.discountType === 'percent'
+                                  ? `${plan.discountValue}% OFF`
+                                  : `Save ₹${pricing.discountAmount.toLocaleString('en-IN')}`)}
+                            </span>
+                          </div>
+                        )}
                         <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                          ₹{selectedTier.amount.toLocaleString('en-IN')}
+                          ₹{pricing.finalPrice.toLocaleString('en-IN')}
                         </span>
                         <span className="text-xs text-slate-500 ml-1">
-                          / {selectedTier.label.toLowerCase()}
+                          / {plan.durationLabel.toLowerCase()}
                         </span>
                         <p className="text-[10px] text-slate-500 mt-0.5">
-                          Validity: {selectedTier.validityDays} Days
+                          Validity: {plan.validityDays} Days
                         </p>
                       </div>
 
@@ -695,8 +611,8 @@ export default function SubscriptionModal({
                       </div>
 
                       <ul className="pt-2 border-t border-slate-100 space-y-1.5">
-                        {plan.features.map((feat) => (
-                          <li key={feat} className="flex items-start gap-1.5 text-[11px] text-slate-600">
+                        {plan.features.map((feat, fIdx) => (
+                          <li key={`${plan.id}-f-${fIdx}`} className="flex items-start gap-1.5 text-[11px] text-slate-600">
                             <Check className="h-3.5 w-3.5 text-blue-600 shrink-0 mt-0.5" />
                             <span>{feat}</span>
                           </li>
@@ -712,7 +628,7 @@ export default function SubscriptionModal({
                       <button
                         type="button"
                         disabled={Boolean(pendingPayment)}
-                        onClick={() => handleOpenCheckout(plan, selectedTier)}
+                        onClick={() => handleOpenCheckout(plan)}
                         className="mt-5 w-full py-2.5 px-3 rounded-xl text-xs font-semibold transition bg-blue-600 hover:bg-blue-700 text-white shadow-xs disabled:opacity-50"
                       >
                         {pendingPayment
@@ -729,7 +645,9 @@ export default function SubscriptionModal({
           )}
 
           {/* VIEW 2: CHECKOUT & PAYMENT PROOF SUBMISSION */}
-          {viewMode === 'checkout' && checkoutSelection && (
+          {viewMode === 'checkout' && checkoutSelection && (() => {
+            const checkoutPricing = calculateEffectivePlanPrice(checkoutSelection);
+            return (
             <div className="p-6 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
                 <button
@@ -743,12 +661,12 @@ export default function SubscriptionModal({
                 <div className="text-right">
                   <span className="text-xs text-slate-500">Selected Plan: </span>
                   <strong className="text-sm text-slate-900">
-                    {checkoutSelection.plan.name} ({checkoutSelection.tier.label})
+                    {checkoutSelection.name} ({checkoutSelection.durationLabel})
                   </strong>
                   <span className="mx-2 text-slate-300">|</span>
                   <span className="text-xs text-slate-500">Payable: </span>
                   <strong className="text-base text-blue-600 tabular-nums">
-                    ₹{checkoutSelection.tier.amount.toLocaleString('en-IN')}
+                    ₹{checkoutPricing.finalPrice.toLocaleString('en-IN')}
                   </strong>
                 </div>
               </div>
@@ -760,20 +678,38 @@ export default function SubscriptionModal({
                     <div className="flex items-center justify-between">
                       <span className="text-slate-600 font-medium">Plan & Billing Cycle</span>
                       <span className="font-bold text-slate-900">
-                        {checkoutSelection.plan.name} · {checkoutSelection.tier.label}
+                        {checkoutSelection.name} · {checkoutSelection.durationLabel}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-slate-600 font-medium">Validity Period</span>
                       <span className="font-bold text-slate-900 flex items-center gap-1">
                         <CalendarDays className="h-3.5 w-3.5 text-blue-600" />
-                        {checkoutSelection.tier.validityDays} Days
+                        {checkoutSelection.validityDays} Days
                       </span>
                     </div>
+                    {checkoutPricing.hasDiscount && (
+                      <>
+                        <div className="flex items-center justify-between text-slate-600">
+                          <span>Original Price</span>
+                          <span className="line-through tabular-nums">
+                            ₹{checkoutPricing.basePrice.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-emerald-700 font-semibold">
+                          <span>
+                            Discount {checkoutSelection.discountLabel ? `(${checkoutSelection.discountLabel})` : ''}
+                          </span>
+                          <span className="tabular-nums">
+                            -₹{checkoutPricing.discountAmount.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </>
+                    )}
                     <div className="flex items-center justify-between border-t border-blue-200/70 pt-2">
                       <span className="text-slate-800 font-bold">Total Payable Amount</span>
                       <span className="text-lg font-extrabold text-blue-700 tabular-nums">
-                        ₹{checkoutSelection.tier.amount.toLocaleString('en-IN')}
+                        ₹{checkoutPricing.finalPrice.toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
@@ -809,7 +745,7 @@ export default function SubscriptionModal({
                                   onClick={() =>
                                     downloadQrDataUrl(
                                       generatedQrDataUrl,
-                                      `LensMaster-${checkoutSelection.tier.planId.replace(/\s+/g, '-')}-QR.png`
+                                      `LensMaster-${checkoutSelection.planId.replace(/\s+/g, '-')}-QR.png`
                                     )
                                   }
                                   className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-slate-900"
@@ -851,11 +787,11 @@ export default function SubscriptionModal({
                                   <>
                                     <img
                                       src={generatedQrDataUrl}
-                                      alt={`UPI QR Code for ₹${checkoutSelection.tier.amount}`}
+                                      alt={`UPI QR Code for ₹${checkoutPricing.finalPrice}`}
                                       className="w-36 h-36 object-contain"
                                     />
                                     <span className="text-[11px] font-extrabold text-blue-700 mt-1 tabular-nums">
-                                      Pay ₹{checkoutSelection.tier.amount.toLocaleString('en-IN')}
+                                      Pay ₹{checkoutPricing.finalPrice.toLocaleString('en-IN')}
                                     </span>
                                   </>
                                 ) : null}
@@ -885,7 +821,7 @@ export default function SubscriptionModal({
                                 </div>
 
                                 <p className="text-[10px] text-slate-500">
-                                  Amount ₹{checkoutSelection.tier.amount.toLocaleString('en-IN')} is pre-filled when scanned in Google Pay, PhonePe, Paytm, or BHIM.
+                                  Amount ₹{checkoutPricing.finalPrice.toLocaleString('en-IN')} is pre-filled when scanned in Google Pay, PhonePe, Paytm, or BHIM.
                                 </p>
 
                                 {generatedUpiUri && (
@@ -1136,7 +1072,8 @@ export default function SubscriptionModal({
                 </form>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* VIEW 3: STUDIO PAYMENT HISTORY & RECEIPTS */}
           {viewMode === 'history' && (

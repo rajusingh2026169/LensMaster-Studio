@@ -806,7 +806,33 @@ export interface PlatformPaymentSettings {
 
 export type SubscriptionPaymentStatus = 'pending' | 'approved' | 'rejected';
 
-export type SubscriptionBillingDuration = '1_month' | '3_months' | '6_months' | '1_year';
+export type SubscriptionBillingDuration = '15_days' | '1_month' | '3_months' | '6_months' | '1_year';
+
+export type SubscriptionDiscountType = 'none' | 'percent' | 'flat';
+
+export interface SubscriptionPlanConfig {
+  id: string;
+  planId: string;
+  name: string;
+  audience: string;
+  billingDuration: SubscriptionBillingDuration;
+  durationLabel: string;
+  validityDays: number;
+  basePrice: number;
+  discountType: SubscriptionDiscountType;
+  discountValue: number;
+  discountLabel?: string;
+  badgeText?: string;
+  isTrial?: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  limits: {
+    clients: string;
+    bookings: string;
+    team: string;
+  };
+  features: string[];
+}
 
 export interface SubscriptionPaymentRecord {
   id: string;
