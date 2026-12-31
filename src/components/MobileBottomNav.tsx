@@ -22,7 +22,7 @@ import {
   Crown,
   UsersRound,
 } from 'lucide-react';
-import PWAInstallButton from './PWAInstallButton';
+import AndroidAppDownload from './AndroidAppDownload';
 
 interface MobileBottomNavProps {
   activeTab: string;
@@ -331,10 +331,7 @@ export default function MobileBottomNav({
 
               {/* Scrollable Sheet Content */}
               <div className="overflow-y-auto px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4">
-                <PWAInstallButton
-                  variant="sheet-card"
-                  onAfterAction={() => setMoreOpen(false)}
-                />
+                <AndroidAppDownload variant="more-card" />
 
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#718096] mb-2 px-0.5">

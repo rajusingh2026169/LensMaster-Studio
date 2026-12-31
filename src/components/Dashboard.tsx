@@ -52,6 +52,7 @@ import {
   formatPaymentMethodLabel,
   getReceiptDisplayNumber,
 } from '../utils/paymentUtils';
+import AndroidAppDownload from './AndroidAppDownload';
 
 interface DashboardProps {
   customers: Customer[];
@@ -692,6 +693,9 @@ export default function Dashboard({
           </p>
         </div>
       </section>
+
+      {/* Mobile-Only Android APK Install Card (hidden on desktop & dismissible) */}
+      <AndroidAppDownload variant="banner" />
 
       {/* 2. GLOBAL SEARCH BAR */}
       <section className="relative">
