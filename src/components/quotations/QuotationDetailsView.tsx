@@ -125,7 +125,7 @@ export default function QuotationDetailsView({
                 {quotation.quotationNumber}
               </span>
               {quotation.revisionCount && quotation.revisionCount > 0 && (
-                <span className="text-[11px] font-bold bg-violet-50 text-violet-700 px-2 py-0.5 rounded-md border border-violet-200">
+                <span className="text-[11px] font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md border border-blue-200">
                   Revision #{quotation.revisionCount}
                 </span>
               )}
@@ -173,7 +173,7 @@ export default function QuotationDetailsView({
               </span>
             )}
             {normStatus === 'revised' && (
-              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-200">
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
                 Revised Proposal Ready
               </span>
             )}
@@ -754,7 +754,7 @@ export default function QuotationDetailsView({
                   Convert to Booking
                 </button>
               ) : (
-                <div className="w-full py-2.5 px-4 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 font-bold text-xs flex items-center justify-center gap-2">
+                <div className="w-full py-2.5 px-4 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-bold text-xs flex items-center justify-center gap-2">
                   <CheckCircle2 className="h-4 w-4" />
                   Booked & Synced to Orders
                 </div>
@@ -796,7 +796,7 @@ export default function QuotationDetailsView({
                 <button
                   type="button"
                   onClick={() => onStatusChange(quotation, 'revised', 'Marked as revised')}
-                  className="py-1.5 px-2.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-700 font-bold text-[11px] transition cursor-pointer"
+                  className="py-1.5 px-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] transition cursor-pointer"
                 >
                   Mark Revised
                 </button>

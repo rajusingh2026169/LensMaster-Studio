@@ -27,6 +27,7 @@ import {
   InventoryItem,
   StudioService
 } from '../types';
+import PWAInstallButton from './PWAInstallButton';
 
 export interface GlobalSearchResult {
   id: string;
@@ -334,38 +335,60 @@ export default function TopHeader({
   const getCategoryIcon = (cat: string) => {
     switch (cat) {
       case 'Client':
-        return <Users className="h-3.5 w-3.5 text-blue-600" />;
+        return <Users className="h-3.5 w-3.5 text-[#087BFF]" />;
       case 'Booking':
-        return <Briefcase className="h-3.5 w-3.5 text-indigo-600" />;
+        return <Briefcase className="h-3.5 w-3.5 text-[#0B2450]" />;
       case 'Quotation':
-        return <FileText className="h-3.5 w-3.5 text-violet-600" />;
+        return <FileText className="h-3.5 w-3.5 text-[#087BFF]" />;
       case 'Invoice':
-        return <Receipt className="h-3.5 w-3.5 text-emerald-600" />;
+        return <Receipt className="h-3.5 w-3.5 text-[#0B2450]" />;
       case 'Enquiry':
-        return <HelpCircle className="h-3.5 w-3.5 text-amber-600" />;
+        return <HelpCircle className="h-3.5 w-3.5 text-[#087BFF]" />;
       default:
-        return <Package className="h-3.5 w-3.5 text-slate-600" />;
+        return <Package className="h-3.5 w-3.5 text-[#0B2450]" />;
     }
   };
 
+  const studioDisplayName =
+    studioProfile?.studioName || studioProfile?.businessName || 'LensMaster Studio';
+
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-slate-200/90 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
-      {/* Left: Mobile Menu Trigger + Page Title */}
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-[#071B3A] border-b border-[#0B2450] shrink-0 shadow-sm">
+      <div className="h-14 md:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+      {/* Left: Mobile Menu Trigger + Studio Brand (mobile) / Page Title (desktop) */}
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
         <button
           type="button"
           onClick={onToggleMobileMenu}
-          className="md:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition shrink-0"
+          className="md:hidden h-9 w-9 flex items-center justify-center rounded-xl text-white hover:bg-[#0B2450] active:bg-[#087BFF]/25 transition shrink-0"
           aria-label="Open Navigation Menu"
         >
           <Menu className="h-5 w-5" />
         </button>
 
-        <div className="min-w-0 leading-tight">
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate font-display">
+        {/* Mobile Brand: Logo + Studio Name */}
+        <div className="flex md:hidden items-center gap-2 min-w-0">
+          <img
+            src="/icon.svg"
+            alt="LensMaster Studio"
+            className="h-8 w-8 rounded-lg object-cover ring-1 ring-[#087BFF]/40 shrink-0"
+          />
+          <div className="min-w-0 leading-tight">
+            <p className="text-sm font-bold text-white tracking-tight truncate font-display">
+              {studioDisplayName}
+            </p>
+            <p className="text-[10px] text-[#B3D4FF] truncate">
+              {pageMeta.title}
+            </p>
+          </div>
+        </div>
+
+        {/* Desktop Title (unchanged) */}
+        <div className="hidden md:block min-w-0 leading-tight">
+          <h1 className="text-base sm:text-lg font-bold text-white tracking-tight truncate font-display">
             {pageMeta.title}
           </h1>
-          <p className="text-[11px] text-slate-500 hidden sm:block truncate">
+          <p className="text-[11px] text-[#B3D4FF] hidden sm:block truncate">
             {pageMeta.subtitle}
           </p>
         </div>
@@ -376,7 +399,7 @@ export default function TopHeader({
         {/* Global Search Input */}
         <div ref={searchRef} className="relative hidden md:block w-64 lg:w-80">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#718096] pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -386,13 +409,13 @@ export default function TopHeader({
                 setSearchOpen(true);
               }}
               placeholder="Search clients, bookings, invoices..."
-              className="w-full bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 transition"
+              className="w-full bg-white border border-[#E1EAF5] text-xs text-[#14233F] placeholder-[#718096] rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-[#087BFF] focus:ring-2 focus:ring-[#087BFF]/20 transition"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#718096] hover:text-[#14233F]"
                 aria-label="Clear search"
               >
                 <X className="h-3.5 w-3.5" />
@@ -401,13 +424,13 @@ export default function TopHeader({
           </div>
 
           {searchOpen && searchQuery.trim().length > 0 && (
-            <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden z-50">
+            <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl border border-[#E1EAF5] shadow-xl overflow-hidden z-50">
               {searchResults.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-slate-500">
+                <div className="px-4 py-6 text-center text-xs text-[#718096]">
                   No matching records found for "{searchQuery}"
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                <div className="divide-y divide-[#E1EAF5] max-h-80 overflow-y-auto">
                   {searchResults.map((res) => (
                     <button
                       key={res.id}
@@ -417,18 +440,18 @@ export default function TopHeader({
                         setSearchOpen(false);
                         setSearchQuery('');
                       }}
-                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition"
+                      className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#EAF3FF]/60 transition"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="h-7 w-7 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
+                        <div className="h-7 w-7 rounded-lg bg-[#EAF3FF] flex items-center justify-center shrink-0">
                           {getCategoryIcon(res.category)}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-slate-900 truncate">{res.title}</p>
-                          <p className="text-[11px] text-slate-500 truncate">{res.subtitle}</p>
+                          <p className="text-xs font-semibold text-[#14233F] truncate">{res.title}</p>
+                          <p className="text-[11px] text-[#718096] truncate">{res.subtitle}</p>
                         </div>
                       </div>
-                      <span className="text-[11px] font-medium text-blue-600 shrink-0">
+                      <span className="text-[11px] font-medium text-[#087BFF] shrink-0">
                         {res.category}
                       </span>
                     </button>
@@ -439,15 +462,15 @@ export default function TopHeader({
           )}
         </div>
 
-        {/* Calendar Shortcut */}
+        {/* Calendar Shortcut (desktop/tablet; mobile accesses via More menu) */}
         <button
           type="button"
           onClick={() => onNavigate('calendar')}
           title="Open Calendar"
-          className={`relative p-2 rounded-xl border transition shrink-0 ${
+          className={`hidden md:inline-flex relative p-2 rounded-xl border transition shrink-0 ${
             activeTab === 'calendar'
-              ? 'bg-blue-50 border-blue-200 text-blue-600'
-              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              ? 'bg-[#087BFF] border-[#087BFF] text-white'
+              : 'bg-[#0B2450] border-white/15 text-white hover:bg-[#087BFF]/25 hover:border-[#087BFF]/60'
           }`}
           aria-label="Calendar Shortcut"
         >
@@ -460,12 +483,12 @@ export default function TopHeader({
             type="button"
             onClick={() => setNotificationsOpen(!notificationsOpen)}
             title="Notifications"
-            className="relative p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
+            className="relative p-2 rounded-xl bg-[#0B2450] border border-white/15 text-white hover:bg-[#087BFF]/25 hover:border-[#087BFF]/60 transition"
             aria-label="Notifications"
           >
             <Bell className="h-4 w-4" />
             {notifications.length > 0 && (
-              <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+              <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-[#087BFF] text-white text-[10px] font-bold flex items-center justify-center tabular-nums ring-2 ring-[#071B3A]">
                 {notifications.length}
               </span>
             )}
@@ -533,7 +556,7 @@ export default function TopHeader({
           <button
             type="button"
             onClick={() => setProfileOpen(!profileOpen)}
-            className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition"
+            className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl border border-white/15 bg-[#0B2450] hover:bg-[#087BFF]/25 hover:border-[#087BFF]/60 transition"
           >
             {userPhotoUrl ? (
               <img
@@ -543,22 +566,22 @@ export default function TopHeader({
                 className="h-7 w-7 rounded-lg object-cover"
               />
             ) : (
-              <div className="h-7 w-7 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold">
+              <div className="h-7 w-7 rounded-lg bg-[#087BFF] text-white flex items-center justify-center text-xs font-bold">
                 {avatarInitial}
               </div>
             )}
             <div className="hidden lg:block text-left leading-tight max-w-[120px]">
-              <p className="text-xs font-semibold text-slate-800 truncate">{ownerName}</p>
-              <p className="text-[10px] text-slate-500 truncate">{currentPlan}</p>
+              <p className="text-xs font-semibold text-white truncate">{ownerName}</p>
+              <p className="text-[10px] text-[#B3D4FF] truncate">{currentPlan}</p>
             </div>
-            <ChevronDown className="h-3.5 w-3.5 text-slate-400 hidden sm:block" />
+            <ChevronDown className="h-3.5 w-3.5 text-[#B3D4FF] hidden sm:block" />
           </button>
 
           {profileOpen && (
-            <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden z-50">
-              <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
-                <p className="text-xs font-bold text-slate-900 truncate">{ownerName}</p>
-                <p className="text-[11px] text-slate-500 truncate">{userEmail || 'Studio Account'}</p>
+            <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-[#E1EAF5] shadow-xl overflow-hidden z-50">
+              <div className="px-4 py-3 border-b border-[#E1EAF5] bg-[#F5F8FC]">
+                <p className="text-xs font-bold text-[#14233F] truncate">{ownerName}</p>
+                <p className="text-[11px] text-[#718096] truncate">{userEmail || 'Studio Account'}</p>
               </div>
               <div className="p-1.5 space-y-0.5">
                 <button
@@ -567,9 +590,9 @@ export default function TopHeader({
                     onNavigate('settings');
                     setProfileOpen(false);
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 transition text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#14233F] hover:bg-[#EAF3FF] transition text-left"
                 >
-                  <Settings className="h-4 w-4 text-slate-400" />
+                  <Settings className="h-4 w-4 text-[#087BFF]" />
                   <span>Studio Settings</span>
                 </button>
                 <button
@@ -578,12 +601,16 @@ export default function TopHeader({
                     onOpenSubscriptionModal();
                     setProfileOpen(false);
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 transition text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#14233F] hover:bg-[#EAF3FF] transition text-left"
                 >
-                  <Crown className="h-4 w-4 text-blue-600" />
+                  <Crown className="h-4 w-4 text-[#087BFF]" />
                   <span>Manage Subscription</span>
                 </button>
-                <div className="h-px bg-slate-100 my-1" />
+                <PWAInstallButton
+                  variant="menu-item"
+                  onAfterAction={() => setProfileOpen(false)}
+                />
+                <div className="h-px bg-[#E1EAF5] my-1" />
                 <button
                   type="button"
                   onClick={() => {
@@ -605,11 +632,12 @@ export default function TopHeader({
           type="button"
           onClick={onSignOut}
           title="Logout"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/50 transition whitespace-nowrap shrink-0"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 bg-[#0B2450] text-xs font-medium text-white hover:bg-[#087BFF] hover:border-[#087BFF] transition whitespace-nowrap shrink-0"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>Logout</span>
         </button>
+      </div>
       </div>
     </header>
   );

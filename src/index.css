@@ -5,12 +5,106 @@
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Brand Palette: Midnight Blue + Electric Blue + Soft White */
+  --color-midnight: #071B3A;
+  --color-deep-navy: #0B2450;
+  --color-electric: #087BFF;
+  --color-light-blue: #EAF3FF;
+  --color-soft-white: #F5F8FC;
+
+  /* Electric Blue & Midnight Blue Scale */
+  --color-blue-50: #EAF3FF;
+  --color-blue-100: #D5E8FF;
+  --color-blue-200: #B3D4FF;
+  --color-blue-300: #80B8FF;
+  --color-blue-400: #3D98FF;
+  --color-blue-500: #087BFF;
+  --color-blue-600: #087BFF;
+  --color-blue-700: #0663D1;
+  --color-blue-800: #0B2450;
+  --color-blue-900: #071B3A;
+  --color-blue-950: #041229;
+
+  /* Harmonize indigo & sky accents into coordinated blue shades */
+  --color-indigo-50: #EAF3FF;
+  --color-indigo-100: #D5E8FF;
+  --color-indigo-200: #B3D4FF;
+  --color-indigo-300: #80B8FF;
+  --color-indigo-400: #3D98FF;
+  --color-indigo-500: #087BFF;
+  --color-indigo-600: #0B2450;
+  --color-indigo-700: #071B3A;
+  --color-indigo-800: #071B3A;
+  --color-indigo-900: #041229;
+  --color-indigo-950: #041229;
+
+  --color-sky-50: #EAF3FF;
+  --color-sky-100: #D5E8FF;
+  --color-sky-200: #B3D4FF;
+  --color-sky-300: #80B8FF;
+  --color-sky-400: #3D98FF;
+  --color-sky-500: #087BFF;
+  --color-sky-600: #0663D1;
+  --color-sky-700: #0B2450;
+  --color-sky-800: #071B3A;
+  --color-sky-900: #071B3A;
+
+  /* Navy-tinted Neutral Scale */
+  --color-slate-50: #F5F8FC;
+  --color-slate-100: #EDF2F9;
+  --color-slate-200: #E1EAF5;
+  --color-slate-300: #CBD8EA;
+  --color-slate-400: #8FA0B8;
+  --color-slate-500: #718096;
+  --color-slate-600: #4A5B75;
+  --color-slate-700: #2C3E5C;
+  --color-slate-800: #14233F;
+  --color-slate-900: #14233F;
+  --color-slate-950: #071B3A;
+
+  --color-gray-50: #F5F8FC;
+  --color-gray-100: #EDF2F9;
+  --color-gray-200: #E1EAF5;
+  --color-gray-300: #CBD8EA;
+  --color-gray-400: #8FA0B8;
+  --color-gray-500: #718096;
+  --color-gray-600: #4A5B75;
+  --color-gray-700: #2C3E5C;
+  --color-gray-800: #14233F;
+  --color-gray-900: #14233F;
+  --color-gray-950: #071B3A;
+}
+
+:root {
+  --lm-midnight: #071B3A;
+  --lm-deep-navy: #0B2450;
+  --lm-electric: #087BFF;
+  --lm-light-blue: #EAF3FF;
+  --lm-soft-white: #F5F8FC;
+  --lm-white: #FFFFFF;
+  --lm-text-primary: #14233F;
+  --lm-text-secondary: #718096;
+  --lm-border: #E1EAF5;
+}
+
+html {
+  background-color: var(--lm-soft-white);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   font-family: var(--font-sans);
-  background-color: #F8FAFC;
-  color: #0F172A;
+  background-color: var(--lm-soft-white);
+  color: var(--lm-text-primary);
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, a, [role="button"] {
+  touch-action: manipulation;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -31,12 +125,12 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #CBD8EA;
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+  background: #8FA0B8;
 }
 
 @media print {
@@ -67,7 +161,7 @@ h1, h2, h3, h4, h5, h6 {
   button, input, select, textarea,
   .print\:hidden, [data-print="false"], .no-print,
   .sidebar, .dashboard-header, .search-container, .action-buttons,
-  #sidebar, #mobile-nav, .notification-toast {
+  #sidebar, #mobile-nav, #mobile-bottom-nav, #offline-indicator, .notification-toast {
     display: none !important;
     visibility: hidden !important;
   }

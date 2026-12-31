@@ -848,18 +848,18 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
       }, 0);
 
   return (
-    <div className="min-h-screen bg-[#070b13] text-slate-100 font-sans selection:bg-orange-500/30 pb-16">
+    <div className="min-h-screen bg-[#071B3A] text-slate-100 font-sans selection:bg-blue-500/30 pb-16">
       {/* Top Header */}
-      <header className="border-b border-slate-800 bg-[#0c1222] px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-0 z-40 shadow-md">
+      <header className="border-b border-[#1E3A6E] bg-[#0B2450] px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-0 z-40 shadow-md">
         <div className="flex items-center gap-3">
-          <div className="bg-gradient-to-tr from-amber-500 to-orange-600 p-2.5 rounded-2xl shadow-lg shadow-orange-500/20 text-white">
+          <div className="bg-gradient-to-tr from-[#087BFF] to-[#0663D1] p-2.5 rounded-2xl shadow-lg shadow-[#087BFF]/25 text-white">
             <ShieldCheck className="h-6 w-6 stroke-[2.25]" />
           </div>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
               LensMaster Studio
             </h1>
-            <p className="text-xs font-semibold text-orange-500 uppercase tracking-widest mt-0.5 flex items-center gap-1.5">
+            <p className="text-xs font-semibold text-blue-500 uppercase tracking-widest mt-0.5 flex items-center gap-1.5">
               <Activity className="h-3 w-3 animate-pulse" />
               {isSuper ? 'Super Admin Control Center' : 'Admin Operations Control'}
             </p>
@@ -870,13 +870,13 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
           <button
             onClick={loadAllData}
             disabled={loading}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 transition border border-slate-700/50 disabled:opacity-50"
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#123066] hover:bg-slate-700 transition border border-[#254A8A]/50 disabled:opacity-50"
             title="Refresh DB Snapshot"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           
-          <div className="h-8 w-px bg-slate-800" />
+          <div className="h-8 w-px bg-[#123066]" />
 
           <button
             onClick={onSignOut}
@@ -911,7 +911,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* Global Statistics Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-[#0c1222] border border-slate-800/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
+          <div className="bg-[#0B2450] border border-[#1E3A6E]/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
             <div className="bg-blue-500/10 text-blue-400 p-3.5 rounded-xl border border-blue-500/20">
               <Building2 className="h-6 w-6" />
             </div>
@@ -921,7 +921,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
             </div>
           </div>
 
-          <div className="bg-[#0c1222] border border-slate-800/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
+          <div className="bg-[#0B2450] border border-[#1E3A6E]/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
             <div className="bg-emerald-500/10 text-emerald-400 p-3.5 rounded-xl border border-emerald-500/20">
               <CheckCircle2 className="h-6 w-6" />
             </div>
@@ -931,7 +931,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
             </div>
           </div>
 
-          <div className="bg-[#0c1222] border border-slate-800/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
+          <div className="bg-[#0B2450] border border-[#1E3A6E]/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
             <div className="bg-rose-500/10 text-rose-400 p-3.5 rounded-xl border border-rose-500/20">
               <UserX className="h-6 w-6" />
             </div>
@@ -941,8 +941,8 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
             </div>
           </div>
 
-          <div className="bg-[#0c1222] border border-slate-800/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
-            <div className="bg-orange-500/10 text-orange-400 p-3.5 rounded-xl border border-orange-500/20">
+          <div className="bg-[#0B2450] border border-[#1E3A6E]/80 p-5 rounded-2xl flex items-center gap-4 shadow-xl">
+            <div className="bg-blue-500/10 text-blue-300 p-3.5 rounded-xl border border-blue-500/20">
               <TrendingUp className="h-6 w-6" />
             </div>
             <div>
@@ -953,11 +953,11 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
         </div>
 
         {/* Tab Controls */}
-        <div className="flex border-b border-slate-800 gap-1 overflow-x-auto scrollbar-none">
+        <div className="flex border-b border-[#1E3A6E] gap-1 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab('studios')}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 ${
-              activeTab === 'studios' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+              activeTab === 'studios' ? 'border-blue-500 text-blue-500 bg-blue-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             Studio Management ({filteredStudios.length})
@@ -965,7 +965,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
           <button
             onClick={() => setActiveTab('payment_requests')}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 flex items-center gap-2 ${
-              activeTab === 'payment_requests' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+              activeTab === 'payment_requests' ? 'border-blue-500 text-blue-500 bg-blue-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <CreditCard className="h-4 w-4" />
@@ -979,7 +979,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
           <button
             onClick={() => setActiveTab('subscription_plans')}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 flex items-center gap-2 ${
-              activeTab === 'subscription_plans' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+              activeTab === 'subscription_plans' ? 'border-blue-500 text-blue-500 bg-blue-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Crown className="h-4 w-4" />
@@ -988,7 +988,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
           <button
             onClick={() => setActiveTab('payment_settings')}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 flex items-center gap-2 ${
-              activeTab === 'payment_settings' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+              activeTab === 'payment_settings' ? 'border-blue-500 text-blue-500 bg-blue-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <QrCode className="h-4 w-4" />
@@ -997,7 +997,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
           <button
             onClick={() => setActiveTab('users')}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 ${
-              activeTab === 'users' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+              activeTab === 'users' ? 'border-blue-500 text-blue-500 bg-blue-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             User Accounts ({filteredUsers.length})
@@ -1005,7 +1005,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
           <button
             onClick={() => setActiveTab('tools')}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 ${
-              activeTab === 'tools' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+              activeTab === 'tools' ? 'border-blue-500 text-blue-500 bg-blue-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             Emergency & Recovery
@@ -1013,7 +1013,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
           <button
             onClick={() => setActiveTab('logs')}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition shrink-0 ${
-              activeTab === 'logs' ? 'border-orange-500 text-orange-500 bg-orange-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+              activeTab === 'logs' ? 'border-blue-500 text-blue-500 bg-blue-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             Action Audit Logs ({filteredLogs.length})
@@ -1021,11 +1021,11 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
         </div>
 
         {/* Workspace Display Area */}
-        <div className="bg-[#0c1222] border border-slate-800/80 rounded-[24px] shadow-2xl p-4 sm:p-6 min-h-[450px]">
+        <div className="bg-[#0B2450] border border-[#1E3A6E]/80 rounded-[24px] shadow-2xl p-4 sm:p-6 min-h-[450px]">
           {loading ? (
             <div className="flex h-[350px] items-center justify-center">
               <div className="text-center space-y-2">
-                <Loader2 className="h-8 w-8 text-orange-500 animate-spin mx-auto" />
+                <Loader2 className="h-8 w-8 text-blue-500 animate-spin mx-auto" />
                 <p className="text-xs text-slate-400 font-mono">Synchronizing live records from cloud database...</p>
               </div>
             </div>
@@ -1042,12 +1042,12 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         placeholder="Filter studios by name, email or ID..."
                         value={studioSearch}
                         onChange={(e) => setStudioSearch(e.target.value)}
-                        className="w-full rounded-xl border border-slate-800 bg-[#070b13] px-4 py-3 pl-11 text-sm text-slate-100 placeholder-slate-500 focus:border-slate-700 focus:outline-none"
+                        className="w-full rounded-xl border border-[#1E3A6E] bg-[#071B3A] px-4 py-3 pl-11 text-sm text-slate-100 placeholder-slate-500 focus:border-[#254A8A] focus:outline-none"
                       />
                     </div>
                     <button
                       onClick={() => setShowAddStudio(true)}
-                      className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 active:scale-95 transition text-white text-xs font-bold px-4 py-3 rounded-xl flex items-center justify-center gap-1.5 shadow-lg shadow-orange-500/15"
+                      className="w-full sm:w-auto bg-blue-500 hover:bg-blue-700 active:scale-95 transition text-white text-xs font-bold px-4 py-3 rounded-xl flex items-center justify-center gap-1.5 shadow-lg shadow-blue-500/15"
                     >
                       <PlusCircle className="h-4 w-4" />
                       Add Studio Manually
@@ -1055,10 +1055,10 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   </div>
 
                   {/* Studio Records Table */}
-                  <div className="overflow-x-auto border border-slate-800 rounded-xl bg-[#070b13]">
+                  <div className="overflow-x-auto border border-[#1E3A6E] rounded-xl bg-[#071B3A]">
                     <table className="w-full text-left border-collapse min-w-[800px]">
                       <thead>
-                        <tr className="bg-[#0c1222] border-b border-slate-800 text-slate-400 text-xs font-bold uppercase tracking-wider">
+                        <tr className="bg-[#0B2450] border-b border-[#1E3A6E] text-slate-400 text-xs font-bold uppercase tracking-wider">
                           <th className="p-4 px-6">Studio Info</th>
                           <th className="p-4">Owner Contact</th>
                           <th className="p-4">Registered</th>
@@ -1115,9 +1115,9 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                               : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
 
                             return (
-                              <tr key={s.id} className="hover:bg-slate-800/20 group">
+                              <tr key={s.id} className="hover:bg-[#123066]/20 group">
                                 <td className="p-4 px-6">
-                                  <p className="font-extrabold text-white group-hover:text-orange-400 transition">
+                                  <p className="font-extrabold text-white group-hover:text-blue-300 transition">
                                     {displayName || 'Unnamed Studio'}
                                   </p>
                                   <p className="text-[11px] text-slate-500 font-mono mt-0.5">ID: {displayStudioId}</p>
@@ -1132,7 +1132,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 </td>
                                 <td className="p-4">
                                   <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                    isPrem ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-slate-800 text-slate-400 border border-slate-700/20'
+                                    isPrem ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-[#123066] text-slate-400 border border-[#254A8A]/20'
                                   }`}>
                                     {isPrem ? `⭐ ${s.plan || 'Premium'}` : 'Free Trial'}
                                   </span>
@@ -1175,7 +1175,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                         status: s.status || 'active',
                                       })
                                     }
-                                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
+                                    className="p-1.5 rounded-lg bg-[#123066] text-slate-300 hover:bg-slate-700 transition"
                                     title="Edit Studio Profile"
                                   >
                                     <Edit3 className="h-4 w-4" />
@@ -1212,12 +1212,12 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         placeholder="Search users by email, name or UID..."
                         value={userSearch}
                         onChange={(e) => setUserSearch(e.target.value)}
-                        className="w-full rounded-xl border border-slate-800 bg-[#070b13] px-4 py-3 pl-11 text-sm text-slate-100 placeholder-slate-500 focus:border-slate-700 focus:outline-none"
+                        className="w-full rounded-xl border border-[#1E3A6E] bg-[#071B3A] px-4 py-3 pl-11 text-sm text-slate-100 placeholder-slate-500 focus:border-[#254A8A] focus:outline-none"
                       />
                     </div>
                     <button
                       onClick={() => setShowAddUser(true)}
-                      className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 active:scale-95 transition text-white text-xs font-bold px-4 py-3 rounded-xl flex items-center justify-center gap-1.5 shadow-lg shadow-orange-500/15"
+                      className="w-full sm:w-auto bg-blue-500 hover:bg-blue-700 active:scale-95 transition text-white text-xs font-bold px-4 py-3 rounded-xl flex items-center justify-center gap-1.5 shadow-lg shadow-blue-500/15"
                     >
                       <UserPlus className="h-4 w-4" />
                       Add User Manually
@@ -1225,10 +1225,10 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   </div>
 
                   {/* Users Records Table */}
-                  <div className="overflow-x-auto border border-slate-800 rounded-xl bg-[#070b13]">
+                  <div className="overflow-x-auto border border-[#1E3A6E] rounded-xl bg-[#071B3A]">
                     <table className="w-full text-left border-collapse min-w-[800px]">
                       <thead>
-                        <tr className="bg-[#0c1222] border-b border-slate-800 text-slate-400 text-xs font-bold uppercase tracking-wider">
+                        <tr className="bg-[#0B2450] border-b border-[#1E3A6E] text-slate-400 text-xs font-bold uppercase tracking-wider">
                           <th className="p-4 px-6">User / Profile</th>
                           <th className="p-4">Authentication UID</th>
                           <th className="p-4">Studio Association</th>
@@ -1247,9 +1247,9 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                           filteredUsers.map((u) => {
                             const isSystemAdmin = u.role === 'admin' || u.role === 'super_admin';
                             return (
-                              <tr key={u.uid || u.id} className="hover:bg-slate-800/20 group">
+                              <tr key={u.uid || u.id} className="hover:bg-[#123066]/20 group">
                                 <td className="p-4 px-6">
-                                  <p className="font-extrabold text-white group-hover:text-orange-400 transition">{u.ownerName || 'User Account'}</p>
+                                  <p className="font-extrabold text-white group-hover:text-blue-300 transition">{u.ownerName || 'User Account'}</p>
                                   <p className="text-xs text-slate-400 mt-0.5">{u.email}</p>
                                 </td>
                                 <td className="p-4 font-mono text-xs text-slate-400">
@@ -1264,7 +1264,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 </td>
                                 <td className="p-4">
                                   <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                    isSystemAdmin ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-slate-800 text-slate-400 border border-slate-800'
+                                    isSystemAdmin ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-[#123066] text-slate-400 border border-[#1E3A6E]'
                                   }`}>
                                     {u.role || 'owner'}
                                   </span>
@@ -1273,7 +1273,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                   {/* Reset Password */}
                                   <button
                                     onClick={() => handleResetPassword(u.email)}
-                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#123066] hover:bg-slate-700 text-slate-300 transition"
                                     title="Dispatches official password reset email"
                                   >
                                     Reset Password
@@ -1282,7 +1282,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                   {/* Edit Details */}
                                   <button
                                     onClick={() => setEditingUser({ id: u.id || u.uid, ...u })}
-                                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
+                                    className="p-1.5 rounded-lg bg-[#123066] text-slate-300 hover:bg-slate-700 transition"
                                     title="Edit User Profile details"
                                   >
                                     <Edit3 className="h-4 w-4" />
@@ -1325,9 +1325,9 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center bg-[#070b13] p-4 rounded-xl border border-slate-800">
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center bg-[#071B3A] p-4 rounded-xl border border-[#1E3A6E]">
                       {/* Logo Preview */}
-                      <div className="flex flex-col items-center justify-center p-3 bg-[#0c1222] border border-slate-800 rounded-xl">
+                      <div className="flex flex-col items-center justify-center p-3 bg-[#0B2450] border border-[#1E3A6E] rounded-xl">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Live Logo Preview</p>
                         <div className="flex items-center justify-center max-w-[120px] max-h-[120px] p-2 bg-white rounded-xl shadow-md border border-slate-200">
                           <img 
@@ -1391,7 +1391,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             placeholder="https://example.com/logo.png"
                             value={appLogoInput}
                             onChange={(e) => setAppLogoInput(e.target.value)}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
+                            className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                           />
                         </div>
 
@@ -1446,7 +1446,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {/* Sync records */}
-                        <div className="border border-slate-800 bg-[#070b13] p-5 rounded-xl space-y-3 flex flex-col justify-between hover:border-slate-700 transition">
+                        <div className="border border-[#1E3A6E] bg-[#071B3A] p-5 rounded-xl space-y-3 flex flex-col justify-between hover:border-[#254A8A] transition">
                           <div className="space-y-1.5">
                             <p className="font-bold text-white text-sm">Sync User & Studio Records</p>
                             <p className="text-xs text-slate-400 leading-relaxed">
@@ -1456,14 +1456,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                           <button
                             onClick={handleSyncRecords}
                             disabled={submitting}
-                            className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 px-3 text-xs rounded-lg border border-slate-700"
+                            className="w-full bg-[#123066] hover:bg-slate-700 text-white font-bold py-2 px-3 text-xs rounded-lg border border-[#254A8A]"
                           >
                             Synchronize Relational Records
                           </button>
                         </div>
 
                         {/* Clean Orphans */}
-                        <div className="border border-slate-800 bg-[#070b13] p-5 rounded-xl space-y-3 flex flex-col justify-between hover:border-slate-700 transition">
+                        <div className="border border-[#1E3A6E] bg-[#071B3A] p-5 rounded-xl space-y-3 flex flex-col justify-between hover:border-[#254A8A] transition">
                           <div className="space-y-1.5">
                             <p className="font-bold text-white text-sm">Prune Orphan Documents</p>
                             <p className="text-xs text-slate-400 leading-relaxed">
@@ -1480,7 +1480,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         </div>
 
                         {/* Create Demo Studio */}
-                        <div className="border border-slate-800 bg-[#070b13] p-5 rounded-xl space-y-3 flex flex-col justify-between hover:border-slate-700 transition sm:col-span-2">
+                        <div className="border border-[#1E3A6E] bg-[#071B3A] p-5 rounded-xl space-y-3 flex flex-col justify-between hover:border-[#254A8A] transition sm:col-span-2">
                           <div className="space-y-1.5">
                             <p className="font-bold text-white text-sm">Provision Workspace Diagnostics Link</p>
                             <p className="text-xs text-slate-400 leading-relaxed">
@@ -1502,7 +1502,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 }
                               }}
                               disabled={submitting}
-                              className="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-4 text-xs rounded-lg shadow-md transition"
+                              className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 text-xs rounded-lg shadow-md transition"
                             >
                               Seed Diagnostics Demo Workspace
                             </button>
@@ -1512,10 +1512,10 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     </div>
 
                     {/* Re-link UID manual mapper */}
-                    <div className="border border-slate-800 bg-[#070b13] p-5 rounded-2xl space-y-4">
+                    <div className="border border-[#1E3A6E] bg-[#071B3A] p-5 rounded-2xl space-y-4">
                       <div className="space-y-1">
                         <p className="font-extrabold text-white text-sm flex items-center gap-1.5">
-                          <Layers className="h-4 w-4 text-orange-500" />
+                          <Layers className="h-4 w-4 text-blue-500" />
                           Repair Auth UID Mapping
                         </p>
                         <p className="text-3xs text-slate-400">
@@ -1532,7 +1532,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             placeholder="e.g. AIzaSy..."
                             value={relinkForm.uid}
                             onChange={(e) => setRelinkForm({...relinkForm, uid: e.target.value})}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3.5 py-2 text-xs text-white"
+                            className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2 text-xs text-white"
                           />
                         </div>
                         <div>
@@ -1543,7 +1543,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             placeholder="owner@email.com"
                             value={relinkForm.email}
                             onChange={(e) => setRelinkForm({...relinkForm, email: e.target.value})}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3.5 py-2 text-xs text-white"
+                            className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2 text-xs text-white"
                           />
                         </div>
                         <div>
@@ -1553,7 +1553,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             placeholder="John Doe"
                             value={relinkForm.ownerName}
                             onChange={(e) => setRelinkForm({...relinkForm, ownerName: e.target.value})}
-                            className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3.5 py-2 text-xs text-white"
+                            className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2 text-xs text-white"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -1562,7 +1562,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             <select
                               value={relinkForm.role}
                               onChange={(e) => setRelinkForm({...relinkForm, role: e.target.value})}
-                              className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-xs text-white"
+                              className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-xs text-white"
                             >
                               <option value="owner">owner</option>
                               <option value="staff">staff</option>
@@ -1577,7 +1577,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                               placeholder="e.g. std_..."
                               value={relinkForm.studioId}
                               onChange={(e) => setRelinkForm({...relinkForm, studioId: e.target.value})}
-                              className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3.5 py-2 text-xs text-white"
+                              className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2 text-xs text-white"
                             />
                           </div>
                         </div>
@@ -1585,7 +1585,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         <button
                           type="submit"
                           disabled={submitting}
-                          className="w-full bg-[#f97316] hover:bg-orange-600 transition font-bold py-2 text-xs rounded-xl flex items-center justify-center gap-1 mt-4"
+                          className="w-full bg-[#087BFF] hover:bg-[#0663D1] transition font-bold py-2 text-xs rounded-xl flex items-center justify-center gap-1 mt-4"
                         >
                           Repair Connection Mapping
                         </button>
@@ -1601,7 +1601,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
                       <h2 className="text-base font-extrabold text-white flex items-center gap-2">
-                        <CreditCard className="h-5 w-5 text-orange-500" />
+                        <CreditCard className="h-5 w-5 text-blue-500" />
                         Subscription Payment Verification Queue
                       </h2>
                       <p className="text-xs text-slate-400 mt-0.5">
@@ -1617,11 +1617,11 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                           placeholder="Search studio, ID, UTR, receipt..."
                           value={paymentSearch}
                           onChange={(e) => setPaymentSearch(e.target.value)}
-                          className="w-full rounded-xl border border-slate-800 bg-[#070b13] px-3.5 py-2 pl-10 text-xs text-slate-100 placeholder-slate-500 focus:border-slate-700 focus:outline-none"
+                          className="w-full rounded-xl border border-[#1E3A6E] bg-[#071B3A] px-3.5 py-2 pl-10 text-xs text-slate-100 placeholder-slate-500 focus:border-[#254A8A] focus:outline-none"
                         />
                       </div>
 
-                      <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-[#070b13] p-1">
+                      <div className="flex items-center gap-1 rounded-xl border border-[#1E3A6E] bg-[#071B3A] p-1">
                         {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
                           <button
                             key={st}
@@ -1629,7 +1629,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             onClick={() => setPaymentStatusFilter(st)}
                             className={`px-3 py-1.5 rounded-lg text-[11px] font-bold capitalize transition ${
                               paymentStatusFilter === st
-                                ? 'bg-orange-500 text-white'
+                                ? 'bg-blue-500 text-white'
                                 : 'text-slate-400 hover:text-slate-200'
                             }`}
                           >
@@ -1641,10 +1641,10 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   </div>
 
                   {/* Requests Table */}
-                  <div className="overflow-x-auto border border-slate-800 rounded-2xl bg-[#070b13]">
+                  <div className="overflow-x-auto border border-[#1E3A6E] rounded-2xl bg-[#071B3A]">
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-800/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-900/40">
+                        <tr className="border-b border-[#1E3A6E]/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-[#071B3A]/40">
                           <th className="py-3.5 px-4">Studio</th>
                           <th className="py-3.5 px-4">Plan & Validity</th>
                           <th className="py-3.5 px-4">Amount</th>
@@ -1664,7 +1664,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                           </tr>
                         ) : (
                           filteredPayments.map((req) => (
-                            <tr key={req.id} className="hover:bg-slate-800/20 transition">
+                            <tr key={req.id} className="hover:bg-[#123066]/20 transition">
                               <td className="py-3.5 px-4">
                                 <div className="font-bold text-white">{req.studioName}</div>
                                 <div className="text-[11px] text-slate-400 font-mono mt-0.5">
@@ -1695,13 +1695,13 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 <button
                                   type="button"
                                   onClick={() => setProofPreviewPayment(req)}
-                                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-blue-400 hover:text-blue-300 hover:border-blue-500/40 transition"
+                                  className="inline-flex items-center gap-2 rounded-xl border border-[#254A8A] bg-[#071B3A] px-2.5 py-1.5 text-[11px] font-semibold text-blue-400 hover:text-blue-300 hover:border-blue-500/40 transition"
                                 >
                                   {req.paymentProofType !== 'application/pdf' && req.paymentProofUrl ? (
                                     <img
                                       src={req.paymentProofUrl}
                                       alt="Proof thumbnail"
-                                      className="h-6 w-6 rounded object-cover border border-slate-700"
+                                      className="h-6 w-6 rounded object-cover border border-[#254A8A]"
                                     />
                                   ) : (
                                     <Eye className="h-3.5 w-3.5" />
@@ -1801,10 +1801,10 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
               {/* SUPER ADMIN PAYMENT SETTINGS TAB */}
               {activeTab === 'payment_settings' && (
                 <form onSubmit={handleSavePaymentSettings} className="space-y-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1E3A6E] pb-4">
                     <div>
                       <h2 className="text-base font-extrabold text-white flex items-center gap-2">
-                        <QrCode className="h-5 w-5 text-orange-500" />
+                        <QrCode className="h-5 w-5 text-blue-500" />
                         Super Admin Payment Settings
                       </h2>
                       <p className="text-xs text-slate-400 mt-0.5">
@@ -1826,7 +1826,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
                   {/* Payment Method Toggles */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <label className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-[#070b13] p-4 cursor-pointer">
+                    <label className="flex items-center justify-between gap-4 rounded-2xl border border-[#1E3A6E] bg-[#071B3A] p-4 cursor-pointer">
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center border border-blue-500/20">
                           <QrCode className="h-5 w-5" />
@@ -1843,11 +1843,11 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         onChange={(e) =>
                           setPaymentSettings((prev) => ({ ...prev, upiEnabled: e.target.checked }))
                         }
-                        className="h-5 w-5 rounded border-slate-700 bg-slate-900 accent-orange-500"
+                        className="h-5 w-5 rounded border-[#254A8A] bg-[#071B3A] accent-blue-500"
                       />
                     </label>
 
-                    <label className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-[#070b13] p-4 cursor-pointer">
+                    <label className="flex items-center justify-between gap-4 rounded-2xl border border-[#1E3A6E] bg-[#071B3A] p-4 cursor-pointer">
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
                           <Landmark className="h-5 w-5" />
@@ -1867,14 +1867,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             bankTransferEnabled: e.target.checked
                           }))
                         }
-                        className="h-5 w-5 rounded border-slate-700 bg-slate-900 accent-orange-500"
+                        className="h-5 w-5 rounded border-[#254A8A] bg-[#071B3A] accent-blue-500"
                       />
                     </label>
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {/* UPI & Bank Fields */}
-                    <div className="lg:col-span-2 bg-[#070b13] border border-slate-800 rounded-2xl p-5 space-y-4">
+                    <div className="lg:col-span-2 bg-[#071B3A] border border-[#1E3A6E] rounded-2xl p-5 space-y-4">
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                         UPI & Bank Account Details
                       </h3>
@@ -1892,7 +1892,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             onChange={(e) =>
                               setPaymentSettings((prev) => ({ ...prev, upiId: e.target.value }))
                             }
-                            className="w-full rounded-xl border border-slate-800 bg-[#0c1222] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                            className="w-full rounded-xl border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                           />
                         </div>
 
@@ -1911,7 +1911,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 accountHolderName: e.target.value
                               }))
                             }
-                            className="w-full rounded-xl border border-slate-800 bg-[#0c1222] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                            className="w-full rounded-xl border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                           />
                         </div>
 
@@ -1927,7 +1927,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             onChange={(e) =>
                               setPaymentSettings((prev) => ({ ...prev, bankName: e.target.value }))
                             }
-                            className="w-full rounded-xl border border-slate-800 bg-[#0c1222] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                            className="w-full rounded-xl border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                           />
                         </div>
 
@@ -1946,7 +1946,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 accountNumber: e.target.value
                               }))
                             }
-                            className="w-full rounded-xl border border-slate-800 bg-[#0c1222] px-3.5 py-2.5 text-xs text-white font-mono placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                            className="w-full rounded-xl border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2.5 text-xs text-white font-mono placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                           />
                         </div>
 
@@ -1965,7 +1965,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 ifscCode: e.target.value.toUpperCase()
                               }))
                             }
-                            className="w-full rounded-xl border border-slate-800 bg-[#0c1222] px-3.5 py-2.5 text-xs text-white font-mono uppercase placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                            className="w-full rounded-xl border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2.5 text-xs text-white font-mono uppercase placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                           />
                         </div>
 
@@ -1984,7 +1984,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                                 branchName: e.target.value
                               }))
                             }
-                            className="w-full rounded-xl border border-slate-800 bg-[#0c1222] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                            className="w-full rounded-xl border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                           />
                         </div>
                       </div>
@@ -2004,13 +2004,13 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                               paymentInstructions: e.target.value
                             }))
                           }
-                          className="w-full rounded-xl border border-slate-800 bg-[#0c1222] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                          className="w-full rounded-xl border border-[#1E3A6E] bg-[#0B2450] px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:outline-none"
                         />
                       </div>
                     </div>
 
                     {/* Auto-Generated UPI QR Code Preview & Download Card */}
-                    <div className="bg-[#070b13] border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+                    <div className="bg-[#071B3A] border border-[#1E3A6E] rounded-2xl p-5 flex flex-col justify-between space-y-4">
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -2023,7 +2023,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                           )}
                         </div>
 
-                        <div className="aspect-square max-h-64 mx-auto w-full rounded-2xl border-2 border-dashed border-slate-700 bg-[#0c1222] flex items-center justify-center overflow-hidden p-3">
+                        <div className="aspect-square max-h-64 mx-auto w-full rounded-2xl border-2 border-dashed border-[#254A8A] bg-[#0B2450] flex items-center justify-center overflow-hidden p-3">
                           {!paymentSettings.upiEnabled ? (
                             <div className="text-center space-y-2 p-4">
                               <Landmark className="h-10 w-10 text-slate-600 mx-auto" />
@@ -2033,7 +2033,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                             </div>
                           ) : generatingQr ? (
                             <div className="text-center space-y-2 p-4">
-                              <Loader2 className="h-8 w-8 text-orange-500 animate-spin mx-auto" />
+                              <Loader2 className="h-8 w-8 text-blue-500 animate-spin mx-auto" />
                               <p className="text-[11px] text-slate-400">Generating UPI QR...</p>
                             </div>
                           ) : generatedQrPreview ? (
@@ -2058,7 +2058,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         </div>
 
                         {paymentSettings.upiEnabled && generatedUpiUri && (
-                          <div className="rounded-xl border border-slate-800 bg-[#0c1222] p-2.5 text-[10px] text-slate-400 font-mono break-all">
+                          <div className="rounded-xl border border-[#1E3A6E] bg-[#0B2450] p-2.5 text-[10px] text-slate-400 font-mono break-all">
                             {generatedUpiUri}
                           </div>
                         )}
@@ -2069,9 +2069,9 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                           type="button"
                           disabled={!paymentSettings.upiEnabled || !generatedQrPreview}
                           onClick={handleDownloadAdminQr}
-                          className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 px-4 py-2.5 text-xs font-bold text-white transition"
+                          className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#254A8A] bg-[#071B3A] hover:bg-[#123066] disabled:opacity-40 px-4 py-2.5 text-xs font-bold text-white transition"
                         >
-                          <Download className="h-4 w-4 text-orange-500" />
+                          <Download className="h-4 w-4 text-blue-500" />
                           Download Generated QR Code
                         </button>
                         <p className="text-[10px] text-slate-500 text-center">
@@ -2085,7 +2085,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     <button
                       type="submit"
                       disabled={!isSuper || savingPaymentSettings}
-                      className="inline-flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white px-6 py-3 text-xs font-bold shadow-lg shadow-orange-500/20 transition"
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-500 hover:bg-blue-700 disabled:opacity-50 text-white px-6 py-3 text-xs font-bold shadow-lg shadow-[#087BFF]/25 transition"
                     >
                       {savingPaymentSettings ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -2115,14 +2115,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                     <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                      <Activity className="h-4 w-4 text-orange-500 animate-pulse" />
+                      <Activity className="h-4 w-4 text-blue-500 animate-pulse" />
                       Visualizing active platform operations & Firestore updates
                     </p>
                     <div className="flex gap-2 w-full sm:w-auto">
                       <select
                         value={logFilter}
                         onChange={(e) => setLogFilter(e.target.value)}
-                        className="rounded-xl border border-slate-800 bg-[#070b13] px-3.5 py-2 text-xs text-slate-200"
+                        className="rounded-xl border border-[#1E3A6E] bg-[#071B3A] px-3.5 py-2 text-xs text-slate-200"
                       >
                         <option value="all">All Logs</option>
                         <option value="errors">Error Logs Only</option>
@@ -2132,7 +2132,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     </div>
                   </div>
 
-                  <div className="border border-slate-800 rounded-xl bg-[#070b13] max-h-[500px] overflow-y-auto font-mono text-xs">
+                  <div className="border border-[#1E3A6E] rounded-xl bg-[#071B3A] max-h-[500px] overflow-y-auto font-mono text-xs">
                     {filteredLogs.length === 0 ? (
                       <p className="p-12 text-center text-slate-500">No matching operations log found in the registry.</p>
                     ) : (
@@ -2140,10 +2140,10 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                         {filteredLogs.map((log) => {
                           const isErr = log.actionType?.toLowerCase().includes('error') || log.message?.toLowerCase().includes('fail');
                           return (
-                            <div key={log.id} className="p-3.5 px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between hover:bg-slate-800/10 gap-2">
+                            <div key={log.id} className="p-3.5 px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between hover:bg-[#123066]/10 gap-2">
                               <div className="space-y-1">
                                 <span className={`inline-block rounded px-2 py-0.5 text-[9px] font-bold uppercase ${
-                                  isErr ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-orange-500/10 text-orange-400 border border-orange-500/20'
+                                  isErr ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-blue-500/10 text-blue-300 border border-blue-500/20'
                                 }`}>
                                   {log.actionType}
                                 </span>
@@ -2173,16 +2173,16 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
       <AnimatePresence>
         {/* ADD MANUALLY STUDIO MODAL */}
         {showAddStudio && (
-          <div className="fixed inset-0 bg-[#04060b]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-white font-extrabold text-lg">
-                  <Building2 className="h-5 w-5 text-orange-500" />
+                  <Building2 className="h-5 w-5 text-blue-500" />
                   Add New Studio Profile
                 </div>
                 <button onClick={() => setShowAddStudio(false)} className="text-slate-400 hover:text-white p-1 rounded-lg">
@@ -2199,7 +2199,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="e.g. std_vikas"
                       value={newStudio.id}
                       onChange={(e) => setNewStudio({...newStudio, id: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -2210,7 +2210,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="e.g. Vikas Studio"
                       value={newStudio.businessName}
                       onChange={(e) => setNewStudio({...newStudio, businessName: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 </div>
@@ -2224,7 +2224,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="John Doe"
                       value={newStudio.ownerName}
                       onChange={(e) => setNewStudio({...newStudio, ownerName: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -2235,7 +2235,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="owner@example.com"
                       value={newStudio.email}
                       onChange={(e) => setNewStudio({...newStudio, email: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 </div>
@@ -2248,7 +2248,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="+91 9999988888"
                       value={newStudio.mobileNumber}
                       onChange={(e) => setNewStudio({...newStudio, mobileNumber: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -2256,7 +2256,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     <select
                       value={newStudio.plan}
                       onChange={(e) => setNewStudio({...newStudio, plan: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2.5 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-2.5 py-2 text-xs text-white"
                     >
                       {subscriptionPlans.map((p) => (
                         <option key={p.id} value={p.planId}>
@@ -2273,7 +2273,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     placeholder="Physical studio address location details..."
                     value={newStudio.address}
                     onChange={(e) => setNewStudio({...newStudio, address: e.target.value})}
-                    className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white h-16 resize-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white h-16 resize-none"
                   />
                 </div>
 
@@ -2281,14 +2281,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <button
                     type="button"
                     onClick={() => setShowAddStudio(false)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                    className="px-4 py-2.5 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                    className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                     Create Studio Record
@@ -2301,16 +2301,16 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* EDIT STUDIO DETAILS MODAL */}
         {editingStudio && (
-          <div className="fixed inset-0 bg-[#04060b]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-white font-extrabold text-lg">
-                  <Building2 className="h-5 w-5 text-orange-500" />
+                  <Building2 className="h-5 w-5 text-blue-500" />
                   Edit Studio Workspace Settings
                 </div>
                 <button
@@ -2347,7 +2347,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                           businessName: e.target.value,
                         })
                       }
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -2357,7 +2357,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       required
                       value={editingStudio.ownerName || ''}
                       onChange={(e) => setEditingStudio({...editingStudio, ownerName: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 </div>
@@ -2370,7 +2370,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       required
                       value={editingStudio.email || ''}
                       onChange={(e) => setEditingStudio({...editingStudio, email: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -2379,7 +2379,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       type="text"
                       value={editingStudio.mobileNumber || ''}
                       onChange={(e) => setEditingStudio({...editingStudio, mobileNumber: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 </div>
@@ -2390,7 +2390,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     <select
                       value={editingStudio.plan || 'Free Trial'}
                       onChange={(e) => setEditingStudio({...editingStudio, plan: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-2 py-2 text-xs text-white"
                     >
                       {subscriptionPlans.map((p) => (
                         <option key={p.id} value={p.planId}>
@@ -2408,7 +2408,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     <select
                       value={editingStudio.status || 'active'}
                       onChange={(e) => setEditingStudio({...editingStudio, status: e.target.value as 'active' | 'suspended'})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-2 py-2 text-xs text-white"
                     >
                       <option value="active">Active</option>
                       <option value="suspended">Suspended</option>
@@ -2421,7 +2421,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <textarea
                     value={editingStudio.address || ''}
                     onChange={(e) => setEditingStudio({...editingStudio, address: e.target.value})}
-                    className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white h-16 resize-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white h-16 resize-none"
                   />
                 </div>
 
@@ -2429,14 +2429,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <button
                     type="button"
                     onClick={() => setEditingStudio(null)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                    className="px-4 py-2.5 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                    className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                     Save Workspace Profile
@@ -2449,16 +2449,16 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* ADD USER MANUAL MODAL */}
         {showAddUser && (
-          <div className="fixed inset-0 bg-[#04060b]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-white font-extrabold text-lg">
-                  <Users2 className="h-5 w-5 text-orange-500" />
+                  <Users2 className="h-5 w-5 text-blue-500" />
                   Add User Account Manually
                 </div>
                 <button onClick={() => setShowAddUser(false)} className="text-slate-400 hover:text-white p-1 rounded-lg">
@@ -2467,13 +2467,13 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
               </div>
 
               <form onSubmit={handleCreateUser} className="space-y-3.5">
-                <div className="flex items-center gap-2 bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
+                <div className="flex items-center gap-2 bg-[#071B3A]/60 p-3 rounded-xl border border-[#1E3A6E]/80">
                   <input
                     type="checkbox"
                     id="createAuth"
                     checked={newUser.createAuth}
                     onChange={(e) => setNewUser({...newUser, createAuth: e.target.checked})}
-                    className="h-4 w-4 text-orange-500 border-slate-800 bg-[#070b13] rounded"
+                    className="h-4 w-4 text-blue-500 border-[#1E3A6E] bg-[#071B3A] rounded"
                   />
                   <label htmlFor="createAuth" className="text-xs text-slate-300 font-bold select-none cursor-pointer">
                     Create Firebase Authentication account dynamically
@@ -2489,7 +2489,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="e.g. h8rK3v9..."
                       value={newUser.uid}
                       onChange={(e) => setNewUser({...newUser, uid: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 )}
@@ -2503,7 +2503,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="Vikas Kumar"
                       value={newUser.ownerName}
                       onChange={(e) => setNewUser({...newUser, ownerName: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -2514,7 +2514,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="vikas@studio.com"
                       value={newUser.email}
                       onChange={(e) => setNewUser({...newUser, email: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 </div>
@@ -2528,7 +2528,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="Minimum 6 characters"
                       value={newUser.password}
                       onChange={(e) => setNewUser({...newUser, password: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 )}
@@ -2539,7 +2539,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     <select
                       value={newUser.role}
                       onChange={(e) => setNewUser({...newUser, role: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-2 py-2 text-xs text-white"
                     >
                       <option value="owner">owner (Primary Contact)</option>
                       <option value="staff">staff (Studio Associate)</option>
@@ -2554,7 +2554,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       placeholder="e.g. std_vikas"
                       value={newUser.studioId}
                       onChange={(e) => setNewUser({...newUser, studioId: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 </div>
@@ -2563,14 +2563,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <button
                     type="button"
                     onClick={() => setShowAddUser(false)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                    className="px-4 py-2.5 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                    className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                     Create User Account
@@ -2583,16 +2583,16 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* EDIT USER PROFILE MODAL */}
         {editingUser && (
-          <div className="fixed inset-0 bg-[#04060b]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-white font-extrabold text-lg">
-                  <Users2 className="h-5 w-5 text-orange-500" />
+                  <Users2 className="h-5 w-5 text-blue-500" />
                   Edit User Profile Details
                 </div>
                 <button onClick={() => setEditingUser(null)} className="text-slate-400 hover:text-white p-1 rounded-lg">
@@ -2608,7 +2608,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     required
                     value={editingUser.ownerName || ''}
                     onChange={(e) => setEditingUser({...editingUser, ownerName: e.target.value})}
-                    className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                   />
                 </div>
 
@@ -2619,7 +2619,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     required
                     value={editingUser.email || ''}
                     onChange={(e) => setEditingUser({...editingUser, email: e.target.value})}
-                    className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                   />
                 </div>
 
@@ -2629,7 +2629,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     <select
                       value={editingUser.role || 'owner'}
                       onChange={(e) => setEditingUser({...editingUser, role: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-2 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-2 py-2 text-xs text-white"
                     >
                       <option value="owner">owner</option>
                       <option value="staff">staff</option>
@@ -2643,7 +2643,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                       required={editingUser.role !== 'super_admin'}
                       value={editingUser.studioId || ''}
                       onChange={(e) => setEditingUser({...editingUser, studioId: e.target.value})}
-                      className="w-full rounded-lg border border-slate-800 bg-[#070b13] px-3 py-2 text-xs text-white"
+                      className="w-full rounded-lg border border-[#1E3A6E] bg-[#071B3A] px-3 py-2 text-xs text-white"
                     />
                   </div>
                 </div>
@@ -2652,14 +2652,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <button
                     type="button"
                     onClick={() => setEditingUser(null)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                    className="px-4 py-2.5 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                    className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                     Save User Profile
@@ -2672,32 +2672,32 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* SYSTEM RECOVERY DELETE OPTION DIALOG */}
         {deleteDialog?.show && (
-          <div className="fixed inset-0 bg-[#04060b]/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 15 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[28px] max-w-md w-full p-6 shadow-2xl space-y-4"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[28px] max-w-md w-full p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-center gap-2.5 text-rose-500 font-extrabold text-lg">
                 <ShieldAlert className="h-6 w-6 stroke-[2.25]" />
                 Dangerous System Operation
               </div>
 
-              <div className="space-y-2 bg-[#070b13] p-4 rounded-2xl border border-slate-800 text-xs leading-relaxed text-slate-300">
+              <div className="space-y-2 bg-[#071B3A] p-4 rounded-2xl border border-[#1E3A6E] text-xs leading-relaxed text-slate-300">
                 <p>You are about to delete records for: <span className="font-extrabold text-white">{deleteDialog.name}</span></p>
                 <p className="text-3xs text-slate-500 font-mono">ID / UID: {deleteDialog.id}</p>
                 <p className="font-semibold text-rose-400 mt-2">Specify granular deletion options below:</p>
               </div>
 
               <div className="space-y-2.5 pt-2">
-                <label className="flex items-start gap-3 bg-slate-900/40 p-3 rounded-xl border border-slate-800/60 cursor-pointer hover:border-slate-700 transition">
+                <label className="flex items-start gap-3 bg-[#071B3A]/40 p-3 rounded-xl border border-[#1E3A6E]/60 cursor-pointer hover:border-[#254A8A] transition">
                   <input
                     type="radio"
                     name="delete-options"
                     checked={deleteDialog.deleteMode === 'firestore'}
                     onChange={() => setDeleteDialog({...deleteDialog, deleteMode: 'firestore'})}
-                    className="h-4.5 w-4.5 text-rose-600 border-slate-800 bg-[#070b13] mt-0.5"
+                    className="h-4.5 w-4.5 text-rose-600 border-[#1E3A6E] bg-[#071B3A] mt-0.5"
                   />
                   <div>
                     <p className="text-xs font-bold text-white">Delete Firestore Documents Only</p>
@@ -2705,13 +2705,13 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   </div>
                 </label>
 
-                <label className="flex items-start gap-3 bg-slate-900/40 p-3 rounded-xl border border-slate-800/60 cursor-pointer hover:border-slate-700 transition">
+                <label className="flex items-start gap-3 bg-[#071B3A]/40 p-3 rounded-xl border border-[#1E3A6E]/60 cursor-pointer hover:border-[#254A8A] transition">
                   <input
                     type="radio"
                     name="delete-options"
                     checked={deleteDialog.deleteMode === 'auth'}
                     onChange={() => setDeleteDialog({...deleteDialog, deleteMode: 'auth'})}
-                    className="h-4.5 w-4.5 text-rose-600 border-slate-800 bg-[#070b13] mt-0.5"
+                    className="h-4.5 w-4.5 text-rose-600 border-[#1E3A6E] bg-[#071B3A] mt-0.5"
                   />
                   <div>
                     <p className="text-xs font-bold text-white">Delete Authentication User Only</p>
@@ -2719,13 +2719,13 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   </div>
                 </label>
 
-                <label className="flex items-start gap-3 bg-slate-900/40 p-3 rounded-xl border border-slate-800/60 cursor-pointer hover:border-slate-700 transition">
+                <label className="flex items-start gap-3 bg-[#071B3A]/40 p-3 rounded-xl border border-[#1E3A6E]/60 cursor-pointer hover:border-[#254A8A] transition">
                   <input
                     type="radio"
                     name="delete-options"
                     checked={deleteDialog.deleteMode === 'both'}
                     onChange={() => setDeleteDialog({...deleteDialog, deleteMode: 'both'})}
-                    className="h-4.5 w-4.5 text-rose-600 border-slate-800 bg-[#070b13] mt-0.5"
+                    className="h-4.5 w-4.5 text-rose-600 border-[#1E3A6E] bg-[#071B3A] mt-0.5"
                   />
                   <div>
                     <p className="text-xs font-bold text-white">Delete Firestore AND Auth records together</p>
@@ -2741,7 +2741,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/users`} 
                     target="_blank" 
                     rel="noopener noreferrer"
-                    className="block font-bold underline text-orange-400 hover:text-orange-300 mt-1"
+                    className="block font-bold underline text-blue-300 hover:text-blue-200 mt-1"
                   >
                     → Open Firebase Authentication Console
                   </a>
@@ -2751,7 +2751,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
               <div className="flex gap-2 justify-end pt-2">
                 <button
                   onClick={() => setDeleteDialog(null)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                  className="px-4 py-2.5 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                 >
                   Cancel
                 </button>
@@ -2770,14 +2770,14 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* VIEW PAYMENT PROOF MODAL */}
         {proofPreviewPayment && (
-          <div className="fixed inset-0 bg-[#04060b]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[24px] max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[24px] max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
             >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center justify-between border-b border-[#1E3A6E] pb-3">
                 <div>
                   <h3 className="text-base font-extrabold text-white">Payment Proof Inspection</h3>
                   <p className="text-xs text-slate-400">
@@ -2793,7 +2793,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-slate-800 bg-[#070b13] p-3 flex items-center justify-center min-h-[260px]">
+              <div className="rounded-2xl border border-[#1E3A6E] bg-[#071B3A] p-3 flex items-center justify-center min-h-[260px]">
                 {proofPreviewPayment.paymentProofType === 'application/pdf' ||
                 proofPreviewPayment.paymentProofUrl?.startsWith('data:application/pdf') ? (
                   <iframe
@@ -2810,7 +2810,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-[#070b13] border border-slate-800 rounded-xl p-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-[#071B3A] border border-[#1E3A6E] rounded-xl p-3">
                 <div>
                   <span className="text-slate-500 block text-[10px]">Plan</span>
                   <span className="font-bold text-white">{proofPreviewPayment.planName}</span>
@@ -2871,7 +2871,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <button
                     type="button"
                     onClick={() => setProofPreviewPayment(null)}
-                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                    className="px-4 py-2 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                   >
                     Close
                   </button>
@@ -2883,12 +2883,12 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* APPROVE PAYMENT CONFIRMATION MODAL */}
         {approvingPayment && (
-          <div className="fixed inset-0 bg-[#04060b]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[24px] max-w-md w-full p-6 shadow-2xl space-y-4"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[24px] max-w-md w-full p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -2904,7 +2904,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-slate-800 bg-[#070b13] p-4 space-y-2 text-xs">
+              <div className="rounded-2xl border border-[#1E3A6E] bg-[#071B3A] p-4 space-y-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Studio:</span>
                   <span className="font-bold text-white">{approvingPayment.studioName}</span>
@@ -2934,7 +2934,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   placeholder="e.g. Verified in HDFC bank statement"
                   value={approvalNotesInput}
                   onChange={(e) => setApprovalNotesInput(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-[#070b13] px-3.5 py-2.5 text-xs text-white"
+                  className="w-full rounded-xl border border-[#1E3A6E] bg-[#071B3A] px-3.5 py-2.5 text-xs text-white"
                 />
               </div>
 
@@ -2942,7 +2942,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                 <button
                   type="button"
                   onClick={() => setApprovingPayment(null)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                  className="px-4 py-2.5 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                 >
                   Cancel
                 </button>
@@ -2962,12 +2962,12 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* REJECT PAYMENT MODAL */}
         {rejectingPayment && (
-          <div className="fixed inset-0 bg-[#04060b]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-[#0c1222] border border-slate-800 rounded-[24px] max-w-md w-full p-6 shadow-2xl space-y-4"
+              className="bg-[#0B2450] border border-[#1E3A6E] rounded-[24px] max-w-md w-full p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -2984,7 +2984,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
               </div>
 
               <form onSubmit={handleConfirmRejectPayment} className="space-y-4">
-                <div className="rounded-xl border border-slate-800 bg-[#070b13] p-3 text-xs text-slate-300 space-y-1">
+                <div className="rounded-xl border border-[#1E3A6E] bg-[#071B3A] p-3 text-xs text-slate-300 space-y-1">
                   <p>
                     Studio: <strong className="text-white">{rejectingPayment.studioName}</strong>
                   </p>
@@ -3004,7 +3004,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                     placeholder="e.g. UTR not found in statement / Screenshot unclear / Amount mismatch"
                     value={rejectionReasonInput}
                     onChange={(e) => setRejectionReasonInput(e.target.value)}
-                    className="w-full rounded-xl border border-slate-800 bg-[#070b13] px-3.5 py-2.5 text-xs text-white"
+                    className="w-full rounded-xl border border-[#1E3A6E] bg-[#071B3A] px-3.5 py-2.5 text-xs text-white"
                   />
                 </div>
 
@@ -3012,7 +3012,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
                   <button
                     type="button"
                     onClick={() => setRejectingPayment(null)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
+                    className="px-4 py-2.5 rounded-xl bg-[#123066] text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
                   >
                     Cancel
                   </button>
@@ -3032,7 +3032,7 @@ export default function AdminDashboard({ currentAdminRole, onSignOut }: AdminDas
 
         {/* APPROVED SUBSCRIPTION RECEIPT MODAL */}
         {receiptPayment && (
-          <div className="fixed inset-0 bg-[#04060b]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#071B3A]/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}

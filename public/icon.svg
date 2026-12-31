@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B2450" />
+      <stop offset="100%" stop-color="#071B3A" />
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3D98FF" />
+      <stop offset="100%" stop-color="#087BFF" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bgGrad)" />
+  <rect x="28" y="28" width="456" height="456" rx="76" fill="none" stroke="#087BFF" stroke-opacity="0.28" stroke-width="6" />
+  <path d="M182 140h148l22 36h48c28 0 50 22 50 50v130c0 28-22 50-50 50H112c-28 0-50-22-50-50V226c0-28 22-50 50-50h48l22-36z" fill="#0B2450" stroke="url(#blueGrad)" stroke-width="18" stroke-linejoin="round" />
+  <circle cx="256" cy="286" r="88" fill="#071B3A" stroke="#EAF3FF" stroke-width="14" />
+  <circle cx="256" cy="286" r="56" fill="url(#blueGrad)" />
+  <circle cx="256" cy="286" r="24" fill="#071B3A" />
+  <circle cx="236" cy="266" r="10" fill="#FFFFFF" fill-opacity="0.92" />
+  <circle cx="386" cy="224" r="13" fill="#087BFF" />
+</svg>

@@ -82,6 +82,8 @@ import TopHeader from './components/TopHeader';
 import SubscriptionModal from './components/SubscriptionModal';
 import ReportsSuite from './components/ReportsSuite';
 import OrdersSuite from './components/OrdersSuite';
+import MobileBottomNav from './components/MobileBottomNav';
+import OfflineIndicator from './components/OfflineIndicator';
 
 export default function App() {
   // Auth States
@@ -1081,19 +1083,19 @@ export default function App() {
 
   if (!isConfigValid) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#0a0f1d] p-6 text-center relative overflow-hidden">
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#071B3A] p-6 text-center relative overflow-hidden">
         {/* Decorative ambient background lights */}
-        <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-red-500/10 rounded-full blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-amber-600/10 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-[#087BFF]/15 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-[#0B2450]/60 rounded-full blur-[120px] pointer-events-none" />
         
-        <div className="max-w-md w-full bg-white p-8 rounded-[28px] shadow-2xl border border-slate-100 space-y-5 relative z-10 text-center">
+        <div className="max-w-md w-full bg-white p-8 rounded-[28px] shadow-2xl border border-[#E1EAF5] space-y-5 relative z-10 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-600">
             <Settings className="h-7 w-7 animate-pulse" />
           </div>
-          <h2 className="text-2xl font-extrabold text-[#0f172a] tracking-tight">
+          <h2 className="text-2xl font-extrabold text-[#14233F] tracking-tight">
             Firebase Configuration Missing
           </h2>
-          <p className="text-sm text-[#64748b] leading-relaxed">
+          <p className="text-sm text-[#718096] leading-relaxed">
             The Firebase project configuration is missing, incomplete, or contains placeholder/invalid credentials.
           </p>
           <div className="rounded-xl bg-slate-50 border border-slate-100 p-4 text-xs text-left text-slate-600 font-mono space-y-1">
@@ -1113,25 +1115,25 @@ export default function App() {
 
   if (workspaceError) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#0a0f1d] p-6 text-center relative overflow-hidden">
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#071B3A] p-6 text-center relative overflow-hidden">
         {/* Decorative ambient background lights */}
-        <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-red-500/10 rounded-full blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-amber-600/10 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-[#087BFF]/15 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-[#0B2450]/60 rounded-full blur-[120px] pointer-events-none" />
 
-        <div className="max-w-md w-full bg-white p-8 rounded-[28px] shadow-2xl border border-slate-100 space-y-5 relative z-10 text-center">
+        <div className="max-w-md w-full bg-white p-8 rounded-[28px] shadow-2xl border border-[#E1EAF5] space-y-5 relative z-10 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-rose-600">
             <Settings className="h-7 w-7 animate-bounce" />
           </div>
-          <h2 className="text-2xl font-extrabold text-[#0f172a] tracking-tight text-rose-600">
+          <h2 className="text-2xl font-extrabold tracking-tight text-rose-600">
             Workspace Initialization Failed
           </h2>
-          <p className="text-sm text-[#64748b] leading-relaxed">
+          <p className="text-sm text-[#718096] leading-relaxed">
             {workspaceError}
           </p>
           <div className="pt-2">
             <button
               onClick={handleSignOut}
-              className="w-full inline-flex justify-center items-center px-5 py-3 border border-transparent text-sm font-semibold rounded-xl text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-500/20"
+              className="w-full inline-flex justify-center items-center px-5 py-3 border border-transparent text-sm font-semibold rounded-xl text-white bg-[#087BFF] hover:bg-[#0663D1] transition-colors shadow-lg shadow-[#087BFF]/20"
             >
               Sign Out & Try Again
             </button>
@@ -1143,10 +1145,10 @@ export default function App() {
 
   if (authLoading || (user && !studioId && !isRegistering)) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-gray-50">
+      <div className="flex h-screen w-screen items-center justify-center bg-[#F5F8FC]">
         <div className="text-center space-y-3">
-          <Loader2 className="h-10 w-10 animate-spin text-blue-600 mx-auto" />
-          <p className="text-sm font-semibold text-gray-500">Initializing secure workspace...</p>
+          <Loader2 className="h-10 w-10 animate-spin text-[#087BFF] mx-auto" />
+          <p className="text-sm font-semibold text-[#718096]">Initializing secure workspace...</p>
         </div>
       </div>
     );
@@ -1160,36 +1162,36 @@ export default function App() {
   // Access Denied if regular user tries to access /admin
   if (isAdminPath && studioId && studioId !== 'admin') {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-[#0a0f1d] p-4 font-sans relative overflow-hidden">
-        <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-red-500/10 rounded-full blur-[120px] pointer-events-none" />
-        <div className="w-full max-w-[460px] rounded-[28px] bg-white p-8 md:p-10 shadow-2xl relative z-10 text-center space-y-6">
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#071B3A] p-4 font-sans relative overflow-hidden">
+        <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-[#087BFF]/15 rounded-full blur-[120px] pointer-events-none" />
+        <div className="w-full max-w-[460px] rounded-[28px] bg-white p-8 md:p-10 shadow-2xl border border-[#E1EAF5] relative z-10 text-center space-y-6">
           <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-50 text-red-600 mx-auto">
             <ShieldCheck className="h-10 w-10 stroke-[2.25]" />
           </div>
           <div className="space-y-2">
-            <h1 className="text-2xl font-extrabold text-[#0f172a] tracking-tight">
+            <h1 className="text-2xl font-extrabold text-[#14233F] tracking-tight">
               Access Denied
             </h1>
-            <p className="text-slate-500 text-sm">
+            <p className="text-[#718096] text-sm">
               Your account does not have administrative privileges required to access the Administrative Portal.
             </p>
           </div>
-          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 text-left space-y-1.5">
-            <div className="text-xs font-semibold text-slate-400">LOGGED IN AS</div>
-            <div className="text-sm font-bold text-slate-800 truncate">{user?.email}</div>
+          <div className="bg-[#F5F8FC] rounded-2xl p-4 border border-[#E1EAF5] text-left space-y-1.5">
+            <div className="text-xs font-semibold text-[#718096]">LOGGED IN AS</div>
+            <div className="text-sm font-bold text-[#14233F] truncate">{user?.email}</div>
           </div>
           <div className="flex flex-col gap-3">
             <button
               onClick={() => {
                 window.location.hash = '#/';
               }}
-              className="w-full bg-[#f97316] hover:bg-[#ea580c] active:scale-[0.98] text-white font-bold py-3 px-4 rounded-xl transition text-sm"
+              className="w-full bg-[#087BFF] hover:bg-[#0663D1] active:scale-[0.98] text-white font-bold py-3 px-4 rounded-xl transition text-sm"
             >
               Return to Studio Workspace
             </button>
             <button
               onClick={handleSignOut}
-              className="w-full bg-white border border-slate-200 hover:bg-slate-50 active:scale-[0.98] text-slate-700 font-bold py-3 px-4 rounded-xl transition text-sm"
+              className="w-full bg-white border border-[#E1EAF5] hover:bg-[#EAF3FF] active:scale-[0.98] text-[#071B3A] font-bold py-3 px-4 rounded-xl transition text-sm"
             >
               Sign Out & Switch Account
             </button>
@@ -1220,16 +1222,16 @@ export default function App() {
     : studioDocMeta || null;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex antialiased text-slate-900">
+    <div className="min-h-screen overflow-x-hidden bg-[#F5F8FC] flex antialiased text-[#14233F]">
       {/* Real-time New Inquiry In-App Alert */}
       {newInquiryAlert && (
-        <div className="fixed bottom-5 right-5 z-[70] max-w-sm w-[calc(100%-2.5rem)] bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-4 flex items-start justify-between gap-3">
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 right-4 md:right-5 z-[70] max-w-sm w-[calc(100%-2rem)] bg-[#071B3A] text-white rounded-2xl shadow-2xl border border-[#087BFF]/40 p-4 flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#80B8FF]">
               New Client Inquiry ({getSourceLabel(newInquiryAlert.source)})
             </p>
             <p className="text-sm font-bold truncate">{newInquiryAlert.customerName}</p>
-            <p className="text-xs text-slate-300 truncate">
+            <p className="text-xs text-[#B3D4FF] truncate">
               {newInquiryAlert.eventCategory || newInquiryAlert.eventType} • {newInquiryAlert.mobileNumber}
             </p>
             <button
@@ -1239,7 +1241,7 @@ export default function App() {
                 setActiveTab('enquiry');
                 setActiveSubSection('overview');
               }}
-              className="mt-1 inline-flex items-center text-xs font-semibold text-blue-300 hover:text-blue-200 underline cursor-pointer"
+              className="mt-1 inline-flex items-center text-xs font-semibold text-[#EAF3FF] hover:text-white underline cursor-pointer"
             >
               Open Inquiry
             </button>
@@ -1247,7 +1249,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setNewInquiryAlert(null)}
-            className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer shrink-0"
+            className="p-1 rounded-lg text-[#B3D4FF] hover:text-white cursor-pointer shrink-0"
             aria-label="Dismiss inquiry alert"
           >
             <X className="h-4 w-4" />
@@ -1295,7 +1297,7 @@ export default function App() {
         />
 
         {/* Main Workspace Frame */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1440px] mx-auto w-full pb-24 md:pb-10">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-7 max-w-[1440px] mx-auto w-full pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-10">
           <AnimatePresence mode="wait">
             <motion.div
               key={`${activeTab}-${activeSubSection}`}
@@ -1594,69 +1596,21 @@ export default function App() {
         }}
       />
 
-      {/* Light Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg">
-        <button
-          type="button"
-          onClick={() => handleSelectSection('dashboard')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
-            activeTab === 'dashboard'
-              ? 'text-blue-600 bg-blue-50'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <LayoutDashboard className="h-5 w-5 mb-0.5" />
-          <span>Home</span>
-        </button>
+      {/* Offline Connectivity Indicator */}
+      <OfflineIndicator />
 
-        <button
-          type="button"
-          onClick={() => handleSelectSection('calendar')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
-            activeTab === 'calendar'
-              ? 'text-blue-600 bg-blue-50'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Calendar className="h-5 w-5 mb-0.5" />
-          <span>Calendar</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectSection('bookings')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
-            activeTab === 'bookings' || activeTab === 'orders'
-              ? 'text-blue-600 bg-blue-50'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Briefcase className="h-5 w-5 mb-0.5" />
-          <span>Bookings</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectSection('invoices')}
-          className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold transition-all ${
-            activeTab === 'invoice' || activeTab === 'invoices'
-              ? 'text-blue-600 bg-blue-50'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <FileText className="h-5 w-5 mb-0.5" />
-          <span>Invoice</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-[10px] font-semibold text-slate-500 hover:text-slate-900 transition-all"
-        >
-          <Menu className="h-5 w-5 mb-0.5" />
-          <span>Menu</span>
-        </button>
-      </nav>
+      {/* Mobile App-Like Bottom Navigation Bar (5 Tabs + More Sheet) */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectSection={handleSelectSection}
+        onOpenSubscriptionModal={() => setIsSubscriptionModalOpen(true)}
+        onSignOut={handleSignOut}
+        studioProfile={effectiveStudioProfile}
+        userEmail={user.email}
+        userPhotoUrl={user.photoURL}
+        inquiriesCount={inquiries.length}
+        bookingsCount={bookings.length}
+      />
     </div>
   );
 }

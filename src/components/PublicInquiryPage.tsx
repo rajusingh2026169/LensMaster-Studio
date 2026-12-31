@@ -372,7 +372,7 @@ export default function PublicInquiryPage({ studioId, source = 'direct' }: Publi
   // Loading state
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAF9F6] flex flex-col items-center justify-center p-6 text-center">
+      <div className="min-h-screen bg-[#F5F8FC] flex flex-col items-center justify-center p-6 text-center">
         <Loader2 className="h-9 w-9 animate-spin text-slate-900 mb-3" />
         <p className="text-sm font-medium text-slate-600">Loading studio packages &amp; inquiry form...</p>
       </div>
@@ -382,7 +382,7 @@ export default function PublicInquiryPage({ studioId, source = 'direct' }: Publi
   // Missing / unpublished catalog
   if (!catalog || loadError) {
     return (
-      <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F5F8FC] flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-4 shadow-xs">
           <div className="h-14 w-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
             <AlertCircle className="h-7 w-7" />
@@ -406,7 +406,7 @@ export default function PublicInquiryPage({ studioId, source = 'direct' }: Publi
     const waText = `Hello ${catalog.studioName}, I just submitted an inquiry.\nInquiry ID: ${confirmation.inquiryNumber}\nName: ${confirmation.summaryName}\nCategory: ${confirmation.summaryCategory}${confirmation.summaryPackage ? `\nPackage: ${confirmation.summaryPackage}` : ''}${confirmation.summaryDate ? `\nEvent Date: ${confirmation.summaryDate}` : ''}`;
 
     return (
-      <div className="min-h-screen bg-[#FAF9F6] py-10 px-4 sm:px-6 flex items-center justify-center">
+      <div className="min-h-screen bg-[#F5F8FC] py-10 px-4 sm:px-6 flex items-center justify-center">
         <div className="max-w-lg w-full bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="bg-slate-900 px-6 py-8 text-center text-white">
             <div className="h-14 w-14 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center mx-auto mb-4">
@@ -472,7 +472,7 @@ export default function PublicInquiryPage({ studioId, source = 'direct' }: Publi
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-slate-900 pb-20">
+    <div className="min-h-screen bg-[#F5F8FC] text-slate-900 pb-20">
       {/* Editorial Studio Header */}
       <header className="bg-slate-900 text-white relative overflow-hidden">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">

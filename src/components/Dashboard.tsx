@@ -372,8 +372,8 @@ export default function Dashboard({
       {
         label: 'Pending / Scheduled',
         count: bookings.filter((b) => b.status === 'pending' || b.status === 'assigned').length,
-        barColor: 'bg-amber-500',
-        textColor: 'text-amber-700'
+        barColor: 'bg-[#80B8FF]',
+        textColor: 'text-[#0B2450]'
       },
       {
         label: 'Shooting / Editing',
@@ -384,8 +384,8 @@ export default function Dashboard({
             b.status === 'designing' ||
             b.status === 'album_designing'
         ).length,
-        barColor: 'bg-blue-600',
-        textColor: 'text-blue-700'
+        barColor: 'bg-[#087BFF]',
+        textColor: 'text-[#087BFF]'
       },
       {
         label: 'Printing / Ready',
@@ -395,20 +395,20 @@ export default function Dashboard({
             b.status === 'ready_for_delivery' ||
             b.status === 'completed'
         ).length,
-        barColor: 'bg-indigo-600',
-        textColor: 'text-indigo-700'
+        barColor: 'bg-[#0B2450]',
+        textColor: 'text-[#0B2450]'
       },
       {
         label: 'Delivered',
         count: bookings.filter((b) => b.status === 'delivered').length,
-        barColor: 'bg-emerald-600',
-        textColor: 'text-emerald-700'
+        barColor: 'bg-[#071B3A]',
+        textColor: 'text-[#071B3A]'
       },
       {
         label: 'Cancelled',
         count: bookings.filter((b) => b.status === 'cancelled').length,
-        barColor: 'bg-rose-500',
-        textColor: 'text-rose-700'
+        barColor: 'bg-[#CBD8EA]',
+        textColor: 'text-[#718096]'
       }
     ];
 
@@ -546,7 +546,7 @@ export default function Dashboard({
       value: kpis.totalClients.toLocaleString('en-IN'),
       sub: 'Registered CRM directory',
       icon: Users,
-      accent: 'bg-blue-50 text-blue-600',
+      accent: 'bg-[#EAF3FF] text-[#087BFF]',
       tab: 'customers'
     },
     {
@@ -562,7 +562,7 @@ export default function Dashboard({
           : `${active.length} active follow-ups`;
       })(),
       icon: HelpCircle,
-      accent: 'bg-sky-50 text-sky-600',
+      accent: 'bg-[#EAF3FF] text-[#0B2450]',
       tab: 'enquiry'
     },
     {
@@ -570,7 +570,7 @@ export default function Dashboard({
       value: kpis.pendingQuotations.toLocaleString('en-IN'),
       sub: `${quotations.length} total estimates`,
       icon: FileText,
-      accent: 'bg-indigo-50 text-indigo-600',
+      accent: 'bg-[#EAF3FF] text-[#087BFF]',
       tab: 'quotations'
     },
     {
@@ -578,7 +578,7 @@ export default function Dashboard({
       value: kpis.confirmedBookings.toLocaleString('en-IN'),
       sub: `${bookings.filter((b) => b.status === 'delivered').length} delivered`,
       icon: CalendarCheck,
-      accent: 'bg-emerald-50 text-emerald-600',
+      accent: 'bg-[#EAF3FF] text-[#0B2450]',
       tab: 'bookings'
     },
     {
@@ -586,7 +586,7 @@ export default function Dashboard({
       value: kpis.todaysEventsCount.toLocaleString('en-IN'),
       sub: todayStr,
       icon: CalendarIcon,
-      accent: 'bg-violet-50 text-violet-600',
+      accent: 'bg-[#EAF3FF] text-[#087BFF]',
       tab: 'calendar'
     },
     {
@@ -594,7 +594,7 @@ export default function Dashboard({
       value: `₹${kpis.totalRevenue.toLocaleString('en-IN')}`,
       sub: 'Collected payments',
       icon: IndianRupee,
-      accent: 'bg-blue-50 text-blue-600',
+      accent: 'bg-[#EAF3FF] text-[#087BFF]',
       tab: 'invoices'
     },
     {
@@ -602,7 +602,7 @@ export default function Dashboard({
       value: `₹${kpis.pendingPayments.toLocaleString('en-IN')}`,
       sub: 'Outstanding balance due',
       icon: Clock,
-      accent: 'bg-amber-50 text-amber-600',
+      accent: 'bg-[#EAF3FF] text-[#0B2450]',
       tab: 'invoices'
     },
     {
@@ -610,7 +610,7 @@ export default function Dashboard({
       value: `₹${kpis.monthlyExpenses.toLocaleString('en-IN')}`,
       sub: 'Current month spending',
       icon: Wallet,
-      accent: 'bg-rose-50 text-rose-600',
+      accent: 'bg-[#EAF3FF] text-[#0B2450]',
       tab: 'expenses'
     }
   ];
@@ -622,7 +622,7 @@ export default function Dashboard({
       label: 'Add Client',
       hint: 'New CRM contact',
       icon: UserPlus,
-      iconBg: 'bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+      iconBg: 'bg-[#EAF3FF] text-[#087BFF] group-hover:bg-[#087BFF] group-hover:text-white',
       onClick: onQuickCustomer
     },
     {
@@ -630,7 +630,7 @@ export default function Dashboard({
       label: 'Quick Order',
       hint: 'Orders & billing',
       icon: ShoppingBag,
-      iconBg: 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white',
+      iconBg: 'bg-[#EAF3FF] text-[#0B2450] group-hover:bg-[#087BFF] group-hover:text-white',
       onClick: () => setActiveTab('orders', 'order_list')
     },
     {
@@ -638,7 +638,7 @@ export default function Dashboard({
       label: 'Create Quotation',
       hint: 'Send price estimate',
       icon: FilePlus2,
-      iconBg: 'bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white',
+      iconBg: 'bg-[#EAF3FF] text-[#087BFF] group-hover:bg-[#087BFF] group-hover:text-white',
       onClick: () => (onQuickQuotation ? onQuickQuotation() : setActiveTab('quotations'))
     },
     {
@@ -646,7 +646,7 @@ export default function Dashboard({
       label: 'Add Booking',
       hint: 'Schedule shoot or print',
       icon: CalendarPlus,
-      iconBg: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
+      iconBg: 'bg-[#EAF3FF] text-[#0B2450] group-hover:bg-[#087BFF] group-hover:text-white',
       onClick: onQuickBooking
     },
     {
@@ -654,7 +654,7 @@ export default function Dashboard({
       label: 'Add Expense',
       hint: 'Record bill or payout',
       icon: ReceiptText,
-      iconBg: 'bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white',
+      iconBg: 'bg-[#EAF3FF] text-[#087BFF] group-hover:bg-[#087BFF] group-hover:text-white',
       onClick: () => (onQuickExpense ? onQuickExpense() : setActiveTab('expenses', 'expenses_tab'))
     },
     {
@@ -662,7 +662,7 @@ export default function Dashboard({
       label: 'Manage Teams',
       hint: `${teams.length} crews · ${employees.length} staff`,
       icon: Shield,
-      iconBg: 'bg-violet-50 text-violet-600 group-hover:bg-violet-600 group-hover:text-white',
+      iconBg: 'bg-[#EAF3FF] text-[#0B2450] group-hover:bg-[#087BFF] group-hover:text-white',
       onClick: () => setActiveTab('teams')
     }
   ];
@@ -670,7 +670,7 @@ export default function Dashboard({
   return (
     <div className="space-y-6" id="dashboard-tab">
       {/* 1. WELCOME BANNER */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
+      <section className="bg-white rounded-2xl border border-[#E1EAF5] p-5 sm:p-6 shadow-2xs">
         <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <span className="font-semibold text-blue-600">LensMaster Workspace</span>
@@ -695,7 +695,7 @@ export default function Dashboard({
 
       {/* 2. GLOBAL SEARCH BAR */}
       <section className="relative">
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-2 flex items-center gap-2 shadow-2xs focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition">
+        <div className="bg-white rounded-2xl border border-[#E1EAF5] p-2 flex items-center gap-2 shadow-2xs focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/10 transition">
           <Search className="h-4.5 w-4.5 text-slate-400 ml-2.5 shrink-0" />
           <input
             type="text"
@@ -765,7 +765,7 @@ export default function Dashboard({
                 key={item.id}
                 type="button"
                 onClick={item.onClick}
-                className="group bg-white rounded-2xl border border-slate-200/90 p-4 text-left hover:border-blue-300 hover:shadow-sm transition-all duration-150 flex flex-col items-start gap-3"
+                className="group bg-white rounded-2xl border border-[#E1EAF5] p-4 text-left hover:border-[#087BFF]/50 hover:shadow-sm transition-all duration-150 flex flex-col items-start gap-3"
               >
                 <div
                   className={`h-11 w-11 rounded-xl flex items-center justify-center transition-colors duration-150 ${item.iconBg}`}
@@ -793,7 +793,7 @@ export default function Dashboard({
               key={card.label}
               type="button"
               onClick={() => setActiveTab(card.tab)}
-              className="bg-white rounded-2xl border border-slate-200/90 p-5 text-left hover:border-blue-300 hover:shadow-sm transition-all duration-150 flex flex-col justify-between gap-3"
+              className="bg-white rounded-2xl border border-[#E1EAF5] p-5 text-left hover:border-[#087BFF]/50 hover:shadow-sm transition-all duration-150 flex flex-col justify-between gap-3"
             >
               <div className="flex items-start justify-between gap-3 w-full">
                 <div className="min-w-0">
@@ -820,23 +820,23 @@ export default function Dashboard({
       {/* 5. REVENUE ANALYTICS & BOOKING STATUS */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Revenue & Expense Chart */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E1EAF5] shadow-2xs p-5 sm:p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
             <div>
-              <h3 className="text-base font-bold text-slate-900 font-display">
+              <h3 className="text-base font-bold text-[#14233F] font-display">
                 Revenue & Expense Overview
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-[#718096] mt-0.5">
                 Monthly billed invoices vs recorded expenses ({new Date().getFullYear()})
               </p>
             </div>
-            <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
+            <div className="flex items-center gap-4 text-xs font-medium text-[#14233F]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-blue-600" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-[#087BFF]" />
                 Revenue
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-rose-500" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-[#0B2450]" />
                 Expenses
               </span>
             </div>
@@ -847,46 +847,48 @@ export default function Dashboard({
               <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                 <defs>
                   <linearGradient id="lmRevGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.16} />
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#087BFF" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#087BFF" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="lmExpGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#EF4444" stopOpacity={0.14} />
-                    <stop offset="95%" stopColor="#EF4444" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#0B2450" stopOpacity={0.14} />
+                    <stop offset="95%" stopColor="#0B2450" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E1EAF5" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  stroke="#94A3B8"
+                  stroke="#718096"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
                 />
-                <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="#718096" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip
                   formatter={(value: any) => `₹${Number(value).toLocaleString('en-IN')}`}
                   contentStyle={{
                     backgroundColor: '#FFFFFF',
                     borderRadius: '12px',
-                    border: '1px solid #E2E8F0',
-                    boxShadow: '0 8px 24px -4px rgba(15, 23, 42, 0.08)',
+                    border: '1px solid #E1EAF5',
+                    boxShadow: '0 8px 24px -4px rgba(7, 27, 58, 0.12)',
+                    color: '#14233F',
                     fontSize: '12px'
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="Revenue"
-                  stroke="#2563EB"
-                  strokeWidth={2}
+                  stroke="#087BFF"
+                  strokeWidth={2.5}
                   fillOpacity={1}
                   fill="url(#lmRevGrad)"
                 />
                 <Area
                   type="monotone"
                   dataKey="Expenses"
-                  stroke="#EF4444"
+                  stroke="#0B2450"
                   strokeWidth={2}
+                  strokeDasharray="4 3"
                   fillOpacity={1}
                   fill="url(#lmExpGrad)"
                 />
@@ -896,7 +898,7 @@ export default function Dashboard({
         </div>
 
         {/* Booking Status Breakdown */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-[#E1EAF5] p-5 sm:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
@@ -962,7 +964,7 @@ export default function Dashboard({
       {/* 6. LOWER DASHBOARD PANELS: UPCOMING EVENTS, RECENT QUOTATIONS, RECENT ACTIVITIES, LOW INVENTORY */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Upcoming Events */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+        <div className="bg-white rounded-2xl border border-[#E1EAF5] p-5 sm:p-6">
           <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <div>
               <h3 className="text-base font-bold text-slate-900 font-display">Upcoming Events</h3>
@@ -1018,7 +1020,7 @@ export default function Dashboard({
         </div>
 
         {/* Recent Quotations */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+        <div className="bg-white rounded-2xl border border-[#E1EAF5] p-5 sm:p-6">
           <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <div>
               <h3 className="text-base font-bold text-slate-900 font-display">Recent Quotations</h3>
@@ -1078,7 +1080,7 @@ export default function Dashboard({
         </div>
 
         {/* Recent Activities */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+        <div className="bg-white rounded-2xl border border-[#E1EAF5] p-5 sm:p-6">
           <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <div>
               <h3 className="text-base font-bold text-slate-900 font-display">Recent Activities</h3>
@@ -1122,7 +1124,7 @@ export default function Dashboard({
         </div>
 
         {/* Low Inventory Alerts */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+        <div className="bg-white rounded-2xl border border-[#E1EAF5] p-5 sm:p-6">
           <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <div>
               <h3 className="text-base font-bold text-slate-900 font-display">Low Inventory Alerts</h3>
@@ -1141,16 +1143,16 @@ export default function Dashboard({
 
           {lowInventoryItems.length === 0 ? (
             <div className="py-10 text-center space-y-2">
-              <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto" />
-              <p className="text-sm font-semibold text-slate-800">All Stock Levels Healthy</p>
-              <p className="text-xs text-slate-500">
+              <CheckCircle2 className="h-8 w-8 text-[#087BFF] mx-auto" />
+              <p className="text-sm font-semibold text-[#14233F]">All Stock Levels Healthy</p>
+              <p className="text-xs text-[#718096]">
                 {inventory.length > 0
                   ? `${inventory.length} tracked materials are above minimum stock levels.`
                   : 'Add paper, album sheets, or ink rolls in Inventory to track alerts.'}
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-[#E1EAF5]">
               {lowInventoryItems.map((item) => {
                 const stock =
                   typeof item.currentStock === 'number' ? item.currentStock : item.quantity || 0;
@@ -1162,22 +1164,22 @@ export default function Dashboard({
                   <div
                     key={item.id}
                     onClick={() => setActiveTab('inventory', 'inventory_tab')}
-                    className="py-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition"
+                    className="py-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#EAF3FF]/50 -mx-2 px-2 rounded-xl transition"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <div className="h-8 w-8 rounded-lg bg-[#EAF3FF] text-[#087BFF] flex items-center justify-center shrink-0">
                         <AlertTriangle className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate">
+                        <p className="text-sm font-semibold text-[#14233F] truncate">
                           {item.itemName}
                         </p>
-                        <p className="text-xs text-slate-500 truncate">
+                        <p className="text-xs text-[#718096] truncate">
                           {item.category || 'Material'} · Min alert: {min} {item.unit}
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-amber-700 tabular-nums shrink-0">
+                    <span className="text-xs font-bold text-[#087BFF] tabular-nums shrink-0">
                       {stock} {item.unit} left
                     </span>
                   </div>

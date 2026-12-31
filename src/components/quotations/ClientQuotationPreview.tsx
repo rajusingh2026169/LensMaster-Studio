@@ -589,7 +589,7 @@ export default function ClientQuotationPreview({
         <div className="flex flex-wrap items-center gap-2.5 relative">
           {/* Accept Quotation */}
           {booked ? (
-            <div className="px-4 py-2.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-700 font-bold text-xs inline-flex items-center gap-1.5">
+            <div className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 font-bold text-xs inline-flex items-center gap-1.5">
               <Sparkles className="h-4 w-4" />
               Converted to Booking
             </div>
@@ -693,7 +693,7 @@ export default function ClientQuotationPreview({
                     }}
                     className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                   >
-                    <Edit2 className="h-3.5 w-3.5 text-violet-600" /> Revise / Edit Quote
+                    <Edit2 className="h-3.5 w-3.5 text-blue-600" /> Revise / Edit Quote
                   </button>
                 )}
                 {!booked && onConvertToBooking && (

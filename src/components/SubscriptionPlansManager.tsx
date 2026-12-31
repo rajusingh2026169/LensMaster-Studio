@@ -233,10 +233,10 @@ export default function SubscriptionPlansManager({
   return (
     <div className="space-y-5">
       {/* Header Row */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#1E3A6E] pb-4">
         <div>
           <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
-            <Crown className="h-5 w-5 text-orange-400" />
+            <Crown className="h-5 w-5 text-blue-300" />
             Subscription Plans, Pricing &amp; Discounts
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -255,7 +255,7 @@ export default function SubscriptionPlansManager({
             type="button"
             disabled={!isSuper || resetting}
             onClick={handleResetDefaults}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+            className="px-3.5 py-2.5 rounded-xl border border-[#254A8A] bg-[#123066]/80 hover:bg-slate-700 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50"
           >
             {resetting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
             Reset Defaults
@@ -273,7 +273,7 @@ export default function SubscriptionPlansManager({
             type="button"
             disabled={!isSuper || saving}
             onClick={handleSaveAll}
-            className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-lg shadow-orange-500/20 transition disabled:opacity-50"
+            className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-lg shadow-[#087BFF]/25 transition disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             {saving ? 'Saving...' : 'Save All Plans'}
@@ -303,7 +303,7 @@ export default function SubscriptionPlansManager({
       )}
 
       {/* Bulk Global Discount Helper */}
-      <div className="rounded-2xl border border-slate-800 bg-[#070b13] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="rounded-2xl border border-[#1E3A6E] bg-[#071B3A] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
             <Percent className="h-4 w-4" />
@@ -322,7 +322,7 @@ export default function SubscriptionPlansManager({
             value={bulkPercent}
             onChange={(e) => setBulkPercent(e.target.value)}
             disabled={!isSuper}
-            className="w-28 rounded-xl border border-slate-700 bg-[#0c1222] px-3 py-2 text-xs text-white focus:border-orange-500 focus:outline-none"
+            className="w-28 rounded-xl border border-[#254A8A] bg-[#0B2450] px-3 py-2 text-xs text-white focus:border-blue-500 focus:outline-none"
           />
           <input
             type="text"
@@ -330,7 +330,7 @@ export default function SubscriptionPlansManager({
             value={bulkLabel}
             onChange={(e) => setBulkLabel(e.target.value)}
             disabled={!isSuper}
-            className="w-36 rounded-xl border border-slate-700 bg-[#0c1222] px-3 py-2 text-xs text-white focus:border-orange-500 focus:outline-none"
+            className="w-36 rounded-xl border border-[#254A8A] bg-[#0B2450] px-3 py-2 text-xs text-white focus:border-blue-500 focus:outline-none"
           />
           <button
             type="button"
@@ -344,7 +344,7 @@ export default function SubscriptionPlansManager({
             type="button"
             disabled={!isSuper}
             onClick={handleClearAllDiscounts}
-            className="px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold transition disabled:opacity-50"
+            className="px-3 py-2 rounded-xl border border-[#254A8A] text-slate-300 hover:bg-[#123066] text-xs font-semibold transition disabled:opacity-50"
           >
             Clear Discounts
           </button>
@@ -361,12 +361,12 @@ export default function SubscriptionPlansManager({
               key={plan.id}
               className={`rounded-2xl border p-5 space-y-4 transition ${
                 plan.isActive
-                  ? 'border-slate-800 bg-[#070b13]'
-                  : 'border-slate-800/60 bg-[#070b13]/50 opacity-75'
+                  ? 'border-[#1E3A6E] bg-[#071B3A]'
+                  : 'border-[#1E3A6E]/60 bg-[#071B3A]/50 opacity-75'
               }`}
             >
               {/* Card Header & Quick Controls */}
-              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="flex items-start justify-between gap-3 border-b border-[#1E3A6E] pb-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-extrabold text-white">{plan.name}</span>
@@ -376,12 +376,12 @@ export default function SubscriptionPlansManager({
                       </span>
                     )}
                     {!plan.isActive && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#123066] text-slate-400">
                         HIDDEN
                       </span>
                     )}
                     {plan.badgeText && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-500/15 text-blue-200 border border-blue-500/30">
                         {plan.badgeText}
                       </span>
                     )}
@@ -411,7 +411,7 @@ export default function SubscriptionPlansManager({
                     type="button"
                     disabled={!isSuper || index === 0}
                     onClick={() => movePlan(index, -1)}
-                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30"
+                    className="p-1.5 rounded-lg bg-[#123066] text-slate-300 hover:bg-slate-700 disabled:opacity-30"
                     title="Move Up"
                   >
                     <ArrowUp className="h-3.5 w-3.5" />
@@ -420,7 +420,7 @@ export default function SubscriptionPlansManager({
                     type="button"
                     disabled={!isSuper || index === draftPlans.length - 1}
                     onClick={() => movePlan(index, 1)}
-                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30"
+                    className="p-1.5 rounded-lg bg-[#123066] text-slate-300 hover:bg-slate-700 disabled:opacity-30"
                     title="Move Down"
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
@@ -432,7 +432,7 @@ export default function SubscriptionPlansManager({
                     className={`p-1.5 rounded-lg transition ${
                       plan.isActive
                         ? 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
-                        : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                        : 'bg-[#123066] text-slate-400 hover:bg-slate-700'
                     }`}
                     title={plan.isActive ? 'Visible to Studios (Click to Hide)' : 'Hidden (Click to Show)'}
                   >
@@ -459,7 +459,7 @@ export default function SubscriptionPlansManager({
                     disabled={!isSuper}
                     value={plan.name}
                     onChange={(e) => updatePlan(index, { name: e.target.value })}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white focus:border-orange-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white focus:border-blue-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -469,7 +469,7 @@ export default function SubscriptionPlansManager({
                     disabled={!isSuper}
                     value={plan.planId}
                     onChange={(e) => updatePlan(index, { planId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white font-mono focus:border-orange-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white font-mono focus:border-blue-500 focus:outline-none"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -479,7 +479,7 @@ export default function SubscriptionPlansManager({
                     disabled={!isSuper}
                     value={plan.audience}
                     onChange={(e) => updatePlan(index, { audience: e.target.value })}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white focus:border-orange-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white focus:border-blue-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -500,7 +500,7 @@ export default function SubscriptionPlansManager({
                         validityDays: meta?.defaultDays || plan.validityDays
                       });
                     }}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-2.5 py-2 text-white focus:border-orange-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-2.5 py-2 text-white focus:border-blue-500 focus:outline-none"
                   >
                     {DURATION_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -516,7 +516,7 @@ export default function SubscriptionPlansManager({
                     disabled={!isSuper}
                     value={plan.durationLabel}
                     onChange={(e) => updatePlan(index, { durationLabel: e.target.value })}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white focus:border-orange-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white focus:border-blue-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -530,7 +530,7 @@ export default function SubscriptionPlansManager({
                     onChange={(e) =>
                       updatePlan(index, { validityDays: Math.max(1, Number(e.target.value) || 1) })
                     }
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white font-mono focus:border-orange-500 focus:outline-none"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white font-mono focus:border-blue-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -543,13 +543,13 @@ export default function SubscriptionPlansManager({
                     onChange={(e) =>
                       updatePlan(index, { basePrice: Math.max(0, Number(e.target.value) || 0) })
                     }
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white font-mono font-bold focus:border-orange-500 focus:outline-none disabled:opacity-50"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white font-mono font-bold focus:border-blue-500 focus:outline-none disabled:opacity-50"
                   />
                 </div>
               </div>
 
               {/* Discount Controls */}
-              <div className="rounded-xl border border-slate-800 bg-[#0c1222] p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-xl border border-[#1E3A6E] bg-[#0B2450] p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
                   <label className="flex items-center gap-1 text-[10px] font-bold text-emerald-400 mb-1">
                     <Tag className="h-3 w-3" /> Discount Type
@@ -563,7 +563,7 @@ export default function SubscriptionPlansManager({
                         discountValue: e.target.value === 'none' ? 0 : plan.discountValue
                       })
                     }
-                    className="w-full rounded-lg border border-slate-700 bg-[#070b13] px-2.5 py-2 text-white disabled:opacity-50"
+                    className="w-full rounded-lg border border-[#254A8A] bg-[#071B3A] px-2.5 py-2 text-white disabled:opacity-50"
                   >
                     <option value="none">No Discount</option>
                     <option value="percent">Percentage (%)</option>
@@ -583,7 +583,7 @@ export default function SubscriptionPlansManager({
                     onChange={(e) =>
                       updatePlan(index, { discountValue: Math.max(0, Number(e.target.value) || 0) })
                     }
-                    className="w-full rounded-lg border border-slate-700 bg-[#070b13] px-3 py-2 text-white font-mono disabled:opacity-50"
+                    className="w-full rounded-lg border border-[#254A8A] bg-[#071B3A] px-3 py-2 text-white font-mono disabled:opacity-50"
                   />
                 </div>
                 <div>
@@ -594,7 +594,7 @@ export default function SubscriptionPlansManager({
                     placeholder="e.g. Festival Offer"
                     value={plan.discountLabel || ''}
                     onChange={(e) => updatePlan(index, { discountLabel: e.target.value })}
-                    className="w-full rounded-lg border border-slate-700 bg-[#070b13] px-3 py-2 text-white disabled:opacity-50"
+                    className="w-full rounded-lg border border-[#254A8A] bg-[#071B3A] px-3 py-2 text-white disabled:opacity-50"
                   />
                 </div>
               </div>
@@ -609,7 +609,7 @@ export default function SubscriptionPlansManager({
                     placeholder="Best Value"
                     value={plan.badgeText || ''}
                     onChange={(e) => updatePlan(index, { badgeText: e.target.value })}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white"
                   />
                 </div>
                 <div>
@@ -619,7 +619,7 @@ export default function SubscriptionPlansManager({
                     disabled={!isSuper}
                     value={plan.limits.clients}
                     onChange={(e) => updatePlanLimits(index, 'clients', e.target.value)}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white"
                   />
                 </div>
                 <div>
@@ -629,7 +629,7 @@ export default function SubscriptionPlansManager({
                     disabled={!isSuper}
                     value={plan.limits.bookings}
                     onChange={(e) => updatePlanLimits(index, 'bookings', e.target.value)}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white"
                   />
                 </div>
                 <div>
@@ -639,7 +639,7 @@ export default function SubscriptionPlansManager({
                     disabled={!isSuper}
                     value={plan.limits.team}
                     onChange={(e) => updatePlanLimits(index, 'team', e.target.value)}
-                    className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white"
+                    className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white"
                   />
                 </div>
               </div>
@@ -666,7 +666,7 @@ export default function SubscriptionPlansManager({
                         .filter(Boolean)
                     })
                   }
-                  className="w-full rounded-lg border border-slate-800 bg-[#0c1222] px-3 py-2 text-white resize-y focus:border-orange-500 focus:outline-none"
+                  className="w-full rounded-lg border border-[#1E3A6E] bg-[#0B2450] px-3 py-2 text-white resize-y focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
@@ -683,7 +683,7 @@ export default function SubscriptionPlansManager({
                       discountValue: e.target.checked ? 0 : plan.discountValue
                     })
                   }
-                  className="rounded border-slate-700 bg-slate-900 text-orange-500"
+                  className="rounded border-[#254A8A] bg-[#071B3A] text-blue-500"
                 />
                 Mark as Free Trial Plan (₹0, no checkout required)
               </label>

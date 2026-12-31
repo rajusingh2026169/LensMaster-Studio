@@ -670,7 +670,7 @@ export default function EmployeeManagement({
                 setEditingEmployee(null);
                 setActiveTab('add_employee');
               }}
-              className="flex items-center gap-2 bg-[#2563EB] hover:bg-blue-700 active:scale-95 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-md shadow-blue-500/20 transition-all cursor-pointer"
+              className="flex items-center gap-2 bg-[#087BFF] hover:bg-blue-700 active:scale-95 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-md shadow-blue-500/20 transition-all cursor-pointer"
             >
               <UserPlus className="h-4 w-4" />
               <span>Add New Employee</span>
@@ -811,7 +811,7 @@ export default function EmployeeManagement({
             <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-bold text-sm text-slate-700">Pending Leave Approvals</h3>
-                <Calendar className="h-5 w-5 text-purple-500" />
+                <Calendar className="h-5 w-5 text-blue-500" />
               </div>
               <p className="text-3xl font-black font-display text-slate-900">
                 {leaveRequests.filter(l => l.status === 'Pending').length}
@@ -1367,7 +1367,7 @@ export default function EmployeeManagement({
             <button
               type="submit"
               disabled={isSavingEmp}
-              className="flex items-center gap-2 bg-[#2563EB] hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-2 bg-[#087BFF] hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition cursor-pointer disabled:opacity-50"
             >
               <Check className="h-4 w-4" />
               <span>{isSavingEmp ? 'Saving...' : editingEmployee ? 'Update Employee' : 'Save Employee'}</span>
@@ -1613,7 +1613,7 @@ export default function EmployeeManagement({
 
             <button
               onClick={() => setIsLeaveModalOpen(true)}
-              className="flex items-center gap-2 bg-[#2563EB] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+              className="flex items-center gap-2 bg-[#087BFF] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Request Leave</span>
@@ -1698,7 +1698,7 @@ export default function EmployeeManagement({
 
             <button
               onClick={() => setIsJobModalOpen(true)}
-              className="flex items-center gap-2 bg-[#2563EB] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+              className="flex items-center gap-2 bg-[#087BFF] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Assign New Job</span>
@@ -1927,7 +1927,7 @@ export default function EmployeeManagement({
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 print:hidden">
                 <button
                   onClick={() => window.print()}
-                  className="flex items-center gap-2 bg-[#2563EB] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+                  className="flex items-center gap-2 bg-[#087BFF] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
                 >
                   <Printer className="h-4 w-4" />
                   <span>Print Salary Slip</span>

@@ -387,7 +387,7 @@ export default function RegisterStudio({
       const settingsData = {
         taxRate: 18,
         currency: 'INR',
-        themeColor: '#3b82f6',
+        themeColor: '#087BFF',
         invoicePrefix: 'INV-',
         quotationPrefix: 'QUO-',
         orderPrefix: 'ORD-',
@@ -508,7 +508,7 @@ export default function RegisterStudio({
   };
 
   return (
-    <div className="min-h-screen bg-[#eef0f8] flex flex-col font-sans text-slate-800 antialiased" id="register-studio-full-page">
+    <div className="min-h-screen bg-[#F5F8FC] flex flex-col font-sans text-slate-800 antialiased" id="register-studio-full-page">
       {/* Top Global Header (Maintains LensMaster Branding) */}
       <header className="sticky top-0 z-40 bg-white border-b border-gray-200/90 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between shadow-xs">
         {/* Left Branding */}
@@ -1023,7 +1023,7 @@ export default function RegisterStudio({
             {/* Section 3 — Business Details */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 sm:p-7 space-y-5" id="section-business-details">
               <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-                <div className="h-8 w-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
+                <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                   <Briefcase className="h-4.5 w-4.5" />
                 </div>
                 <div>

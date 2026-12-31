@@ -102,7 +102,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
   const [upiId, setUpiId] = useState('');
   const [terms, setTerms] = useState('');
   const [authorizedSignatory, setAuthorizedSignatory] = useState('');
-  const [themeColor, setThemeColor] = useState('#3b82f6');
+  const [themeColor, setThemeColor] = useState('#087BFF');
   
   // Images
   const [studioLogo, setStudioLogo] = useState('');
@@ -122,7 +122,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
 
   // Preset themes
   const colorPresets = [
-    { name: 'LensMaster Blue', hex: '#3b82f6' },
+    { name: 'LensMaster Blue', hex: '#087BFF' },
     { name: 'Classic Indigo', hex: '#6366f1' },
     { name: 'Emerald Green', hex: '#10b981' },
     { name: 'Warm Amber', hex: '#f59e0b' },
@@ -154,7 +154,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
       setSignatureImage(studioSettings.signatureImage || '');
       setTaxRate(String(studioSettings.taxRate ?? 18));
       setCurrency(studioSettings.currency || 'INR');
-      setThemeColor(studioSettings.themeColor || '#3b82f6');
+      setThemeColor(studioSettings.themeColor || '#087BFF');
       
       if (studioSettings.printPreferences) {
         setShowLogo(studioSettings.printPreferences.showLogo !== false);
@@ -362,7 +362,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
         authorizedSignatory: auth.currentUser?.displayName || 'Owner',
         qrCode: '',
         signatureImage: '',
-        themeColor: '#3b82f6',
+        themeColor: '#087BFF',
         printPreferences: {
           showLogo: true,
           showSignature: true,
@@ -490,7 +490,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
         {/* GROUP 1: Brand & Profile (Sections 1, 2, 3, 12) */}
         <div className="bg-white rounded-[24px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.015)] overflow-hidden p-6 md:p-8 space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <Building2 className="h-5 w-5 text-[#2563EB]" />
+            <Building2 className="h-5 w-5 text-[#087BFF]" />
             <h2 className="text-lg font-bold text-slate-900 font-sans">1. Studio Profile & Contacts</h2>
           </div>
 
@@ -502,7 +502,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 required
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. Vikas Studio"
               />
             </div>
@@ -514,7 +514,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 required
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. John Doe"
               />
             </div>
@@ -526,7 +526,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 required
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. +91 9876543210"
               />
             </div>
@@ -538,7 +538,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. hello@lensmaster.com"
               />
             </div>
@@ -550,7 +550,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 rows={3}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150 resize-none"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150 resize-none"
                 placeholder="e.g. Main Street, Suite 4B, City, State - Zip"
               />
             </div>
@@ -587,7 +587,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
         {/* GROUP 2: Tax & Legal (Sections 4, 13, 14) */}
         <div className="bg-white rounded-[24px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.015)] p-6 md:p-8 space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <UserCheck className="h-5 w-5 text-[#2563EB]" />
+            <UserCheck className="h-5 w-5 text-[#087BFF]" />
             <h2 className="text-lg font-bold text-slate-900 font-sans">2. Tax Verification & Legal Signatory</h2>
           </div>
 
@@ -598,7 +598,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 type="text"
                 value={gstNumber}
                 onChange={(e) => setGstNumber(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. 09AAAAA1111A1Z1"
               />
             </div>
@@ -609,7 +609,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 type="text"
                 value={pan}
                 onChange={(e) => setPan(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. ABCDE1234F"
               />
             </div>
@@ -620,7 +620,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 type="text"
                 value={authorizedSignatory}
                 onChange={(e) => setAuthorizedSignatory(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. Authorized Director / Manager Name"
               />
             </div>
@@ -657,7 +657,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
         {/* GROUP 3: Invoicing & Printing (Sections 5, 6, 7, 8, 19) */}
         <div className="bg-white rounded-[24px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.015)] p-6 md:p-8 space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <FileText className="h-5 w-5 text-[#2563EB]" />
+            <FileText className="h-5 w-5 text-[#087BFF]" />
             <h2 className="text-lg font-bold text-slate-900 font-sans">3. Invoicing Rules & Preferences</h2>
           </div>
 
@@ -668,7 +668,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 type="number"
                 value={taxRate}
                 onChange={(e) => setTaxRate(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. 18"
               />
             </div>
@@ -678,7 +678,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none bg-white transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none bg-white transition-all duration-150"
               >
                 <option value="INR">INR (₹) - Indian Rupee</option>
                 <option value="USD">USD ($) - US Dollar</option>
@@ -693,7 +693,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 type="text"
                 value={invoicePrefix}
                 onChange={(e) => setInvoicePrefix(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. INV-"
               />
             </div>
@@ -704,7 +704,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 type="text"
                 value={invoiceFooter}
                 onChange={(e) => setInvoiceFooter(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. Thank you for your business!"
               />
             </div>
@@ -715,7 +715,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 value={terms}
                 onChange={(e) => setTerms(e.target.value)}
                 rows={4}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150 resize-none"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150 resize-none"
                 placeholder="Enter Terms and Conditions guidelines..."
               />
             </div>
@@ -732,7 +732,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                     type="checkbox"
                     checked={showLogo}
                     onChange={(e) => setShowLogo(e.checked || e.target.checked)}
-                    className="h-4.5 w-4.5 rounded text-[#2563EB] focus:ring-[#2563EB] border-slate-300 transition"
+                    className="h-4.5 w-4.5 rounded text-[#087BFF] focus:ring-[#087BFF] border-slate-300 transition"
                   />
                   <span className="text-xs font-bold text-slate-600">Show Logo on Invoice</span>
                 </label>
@@ -742,7 +742,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                     type="checkbox"
                     checked={showSignature}
                     onChange={(e) => setShowSignature(e.checked || e.target.checked)}
-                    className="h-4.5 w-4.5 rounded text-[#2563EB] focus:ring-[#2563EB] border-slate-300 transition"
+                    className="h-4.5 w-4.5 rounded text-[#087BFF] focus:ring-[#087BFF] border-slate-300 transition"
                   />
                   <span className="text-xs font-bold text-slate-600">Show Digital Signature</span>
                 </label>
@@ -752,7 +752,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                   <select
                     value={paperSize}
                     onChange={(e) => setPaperSize(e.target.value as 'A4' | 'Letter')}
-                    className="flex-1 bg-white border border-slate-250 rounded-lg text-xs py-2 px-2.5 outline-none font-bold text-slate-800 focus:border-[#2563EB]"
+                    className="flex-1 bg-white border border-slate-250 rounded-lg text-xs py-2 px-2.5 outline-none font-bold text-slate-800 focus:border-[#087BFF]"
                   >
                     <option value="A4">A4 standard</option>
                     <option value="Letter">Letter size</option>
@@ -766,7 +766,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
         {/* GROUP 4: Payments & UPI (Sections 9, 10, 11) */}
         <div className="bg-white rounded-[24px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.015)] p-6 md:p-8 space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <CreditCard className="h-5 w-5 text-[#2563EB]" />
+            <CreditCard className="h-5 w-5 text-[#087BFF]" />
             <h2 className="text-lg font-bold text-slate-900 font-sans">4. Banking, UPI & Payment QR</h2>
           </div>
 
@@ -777,7 +777,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 type="text"
                 value={upiId}
                 onChange={(e) => setUpiId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150"
                 placeholder="e.g. lensmaster@upi"
               />
             </div>
@@ -788,7 +788,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                 value={bankDetails}
                 onChange={(e) => setBankDetails(e.target.value)}
                 rows={3}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150 resize-none"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 font-medium placeholder-slate-400 focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-150 resize-none"
                 placeholder="e.g. Account Name: Vikas Studio&#10;Account No: 1234567890&#10;Bank: State Bank of India&#10;IFSC: SBIN0001234"
               />
             </div>
@@ -825,7 +825,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
         {/* GROUP 5: Backups & Security (Sections 15, 16, 17, 18, 20) */}
         <div className="bg-white rounded-[24px] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.015)] p-6 md:p-8 space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <Database className="h-5 w-5 text-[#2563EB]" />
+            <Database className="h-5 w-5 text-[#087BFF]" />
             <h2 className="text-lg font-bold text-slate-900 font-sans">5. Administration, Safety Backups & Diagnostics</h2>
           </div>
 
@@ -833,7 +833,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
             {/* 15. Theme Color Selection */}
             <div className="space-y-3">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                <Palette className="h-4.5 w-4.5 text-[#2563EB]" />
+                <Palette className="h-4.5 w-4.5 text-[#087BFF]" />
                 15. Studio Theme Accent Color (Future Use)
               </label>
               <div className="flex flex-wrap gap-2.5">
@@ -906,7 +906,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
             {/* 20. Account Information Diagnostics */}
             <div className="border-t border-slate-100 pt-6 space-y-3">
               <h4 className="text-sm font-extrabold text-slate-800 flex items-center gap-2 font-sans">
-                <Info className="h-4.5 w-4.5 text-[#2563EB]" />
+                <Info className="h-4.5 w-4.5 text-[#087BFF]" />
                 20. Account Information & Node Diagnostics
               </h4>
               <div className="bg-slate-50/70 rounded-2xl p-4.5 border border-slate-100 space-y-2">
@@ -935,7 +935,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
                   </div>
                   <div>
                     <span className="font-bold text-slate-700">Active Tenant Context:</span>{' '}
-                    <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-100 text-[#2563EB] font-bold text-[10px] font-sans">
+                    <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-100 text-[#087BFF] font-bold text-[10px] font-sans">
                       MULTI-STUDIO SEGREGATED
                     </span>
                   </div>
@@ -966,7 +966,7 @@ export default function BusinessSettings({ studioId, studioProfile, studioSettin
           <button
             type="submit"
             disabled={saving}
-            className="rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] px-8 py-4 text-sm font-bold text-white shadow-[0_4px_20px_rgba(37,99,235,0.15)] hover:shadow-[0_4px_25px_rgba(37,99,235,0.25)] hover:scale-[1.02] active:scale-95 disabled:opacity-50 transition-all duration-150"
+            className="rounded-xl bg-gradient-to-r from-[#087BFF] to-[#3D98FF] hover:from-[#0663D1] hover:to-[#087BFF] px-8 py-4 text-sm font-bold text-white shadow-[0_4px_20px_rgba(37,99,235,0.15)] hover:shadow-[0_4px_25px_rgba(37,99,235,0.25)] hover:scale-[1.02] active:scale-95 disabled:opacity-50 transition-all duration-150"
           >
             {saving ? 'Saving Changes...' : 'Save Settings'}
           </button>

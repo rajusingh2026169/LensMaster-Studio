@@ -335,7 +335,7 @@ export default function Expenses({ expenses = [], studioProfile, openCreateTrigg
           {viewMode === 'list' ? (
             <button
               onClick={handleOpenAddForm}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 active:scale-[0.98] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all duration-150"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#087BFF] to-[#0B2450] hover:from-[#0663D1] hover:to-[#071B3A] active:scale-[0.98] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all duration-150"
               id="add-expense-btn"
             >
               <Plus className="h-4 w-4" />
@@ -423,7 +423,7 @@ export default function Expenses({ expenses = [], studioProfile, openCreateTrigg
           className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden"
           id="expense-form-container"
         >
-          <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-rose-950 p-5 text-white flex items-center justify-between">
+          <div className="bg-gradient-to-r from-[#071B3A] via-[#0B2450] to-[#071B3A] p-5 text-white flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-xl bg-rose-500/20 border border-rose-400/30 flex items-center justify-center text-rose-300">
                 <Receipt className="h-5 w-5" />
@@ -672,7 +672,7 @@ export default function Expenses({ expenses = [], studioProfile, openCreateTrigg
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-7 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white font-bold text-xs shadow-md hover:shadow-lg active:scale-95 transition flex items-center gap-2"
+                className="px-7 py-2.5 rounded-xl bg-gradient-to-r from-[#087BFF] to-[#0B2450] hover:from-[#0663D1] hover:to-[#071B3A] text-white font-bold text-xs shadow-md hover:shadow-lg active:scale-95 transition flex items-center gap-2"
                 id="save-expense-btn"
               >
                 {isSubmitting ? (

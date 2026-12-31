@@ -100,9 +100,14 @@ export interface Team {
 
 export interface CustomerRequirements {
   eventType: string; // Wedding, Pre-Wedding, Birthday, Party, Corporate, etc.
+  eventName?: string;
   eventDate: string; // YYYY-MM-DD
+  eventEndDate?: string; // YYYY-MM-DD
   eventTime: string; // e.g. 10:00 AM
+  eventStartTime?: string; // HH:mm
+  eventEndTime?: string; // HH:mm
   venue: string;
+  venueAddress?: string;
   numberOfDays: number;
   numberOfCameras: number;
   droneRequired: boolean;
@@ -116,6 +121,104 @@ export interface CustomerRequirements {
   highlightReelRequired: boolean;
   requiredDeliveryDate: string; // YYYY-MM-DD
   specialInstructions?: string;
+}
+
+export interface BookingScheduleDates {
+  bookingDate?: string; // YYYY-MM-DD
+  eventDate?: string; // YYYY-MM-DD
+  eventEndDate?: string; // YYYY-MM-DD
+  shootingStartDate?: string; // YYYY-MM-DD
+  shootingEndDate?: string; // YYYY-MM-DD
+  editingStartDate?: string; // YYYY-MM-DD
+  firstPreviewDeliveryDate?: string; // YYYY-MM-DD
+  finalPhotoDeliveryDate?: string; // YYYY-MM-DD
+  finalVideoDeliveryDate?: string; // YYYY-MM-DD
+  albumSubmissionDate?: string; // YYYY-MM-DD
+  albumDeliveryDate?: string; // YYYY-MM-DD
+  finalProjectDeliveryDate?: string; // YYYY-MM-DD
+}
+
+export interface BookingServiceItem {
+  id: string;
+  serviceName: string;
+  quantity: number;
+  price: number;
+  workStartDate?: string; // YYYY-MM-DD
+  expectedCompletionDate?: string; // YYYY-MM-DD
+  deliveryDate?: string; // YYYY-MM-DD
+  workNotes?: string;
+}
+
+export type ProgramType =
+  | 'Wedding'
+  | 'Engagement'
+  | 'Reception'
+  | 'Haldi'
+  | 'Mehndi'
+  | 'Birthday'
+  | 'Anniversary'
+  | 'Pre-Wedding'
+  | 'Maternity'
+  | 'Baby Shoot'
+  | 'Corporate Event'
+  | 'Other';
+
+export interface BookingProgramItem {
+  id: string;
+  programType: ProgramType | string;
+  programName: string;
+  brideName?: string;
+  groomName?: string;
+  contactPersonName?: string;
+  venue?: string;
+  venueAddress?: string;
+  programDate?: string; // YYYY-MM-DD
+  startTime?: string; // HH:mm
+  endTime?: string; // HH:mm
+  services?: string[];
+  customServices?: string;
+  description?: string;
+  specialInstructions?: string;
+}
+
+export interface BookingReferenceFile {
+  id: string;
+  name: string;
+  url: string;
+  type: string;
+  sizeBytes?: number;
+  uploadedAt: string;
+}
+
+export interface BookingCustomRequirement {
+  id: string;
+  category?: string;
+  title: string;
+  details?: string;
+}
+
+export interface BookingCustomerRequirements {
+  photographyRequirements: string[];
+  otherPhotographyNotes?: string;
+  videographyRequirements: string[];
+  otherVideographyNotes?: string;
+  albumRequired: boolean;
+  numberOfAlbums?: number;
+  albumSize?: string;
+  albumPages?: string;
+  numberOfSelectedPhotos?: number;
+  photoFrames?: string;
+  frameSizes?: string;
+  otherPrintingRequirements?: string;
+  numberOfEditedPhotos?: number;
+  rawPhotosRequired: boolean;
+  rawFootageRequired: boolean;
+  numberOfReels?: number;
+  videoDuration?: string;
+  videoFormat?: string;
+  specialCustomerDemands?: string;
+  referenceFiles?: BookingReferenceFile[];
+  customRequirements?: BookingCustomRequirement[];
 }
 
 export interface TeamAssignment {
@@ -161,12 +264,30 @@ export interface Booking {
   customerId: string;
   customerName: string;
   customerPhone: string;
+  alternatePhone?: string;
   jobType: JobType;
   subType: string; // e.g. Flex Banner, Passport Photo, Wedding Card, Event Video
   description?: string;
   bookingDate: string; // YYYY-MM-DD
+  eventDate?: string; // YYYY-MM-DD
+  eventEndDate?: string; // YYYY-MM-DD
   deliveryDate: string; // YYYY-MM-DD
+  eventName?: string;
+  venueAddress?: string;
+  eventStartTime?: string; // HH:mm
+  eventEndTime?: string; // HH:mm
+  scheduleDates?: BookingScheduleDates;
+  services?: BookingServiceItem[];
+  programs?: BookingProgramItem[];
+  detailedRequirements?: BookingCustomerRequirements;
+  internalStudioNotes?: string;
   status: BookingStatus;
+  subtotalAmount?: number;
+  discountAmount?: number;
+  gstRate?: number;
+  gstAmount?: number;
+  paymentDate?: string; // YYYY-MM-DD
+  paymentMode?: PaymentMethod;
   totalAmount: number;
   advancePaid: number;
   balanceDue: number;

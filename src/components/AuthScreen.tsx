@@ -489,7 +489,7 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
       const settings = {
         taxRate: 18,
         currency: 'INR',
-        themeColor: '#3b82f6',
+        themeColor: '#087BFF',
         invoicePrefix: 'INV-',
         quotationPrefix: 'QUO-',
         orderPrefix: 'ORD-',
@@ -1115,14 +1115,14 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
                   setError(null);
                   setSuccessMessage(null);
                 }}
-                className="self-start flex items-center gap-1.5 text-slate-500 hover:text-[#2563EB] text-xs font-bold transition-all mb-2"
+                className="self-start flex items-center gap-1.5 text-slate-500 hover:text-[#087BFF] text-xs font-bold transition-all mb-2"
                 id="forgot-back-btn"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Back to Login
               </button>
               
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-[#2563EB] mt-4">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-[#087BFF] mt-4">
                 <Lock className="h-8 w-8" />
               </div>
               <h1 className="text-2xl font-black text-slate-900 text-center tracking-tight leading-none">
@@ -1162,7 +1162,7 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="owner@yourstudio.com"
                     disabled={loading}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pl-11 text-slate-800 placeholder-slate-400 focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none text-sm font-bold transition-all duration-150"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pl-11 text-slate-800 placeholder-slate-400 focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none text-sm font-bold transition-all duration-150"
                     id="forgot-email-input"
                   />
                 </div>
@@ -1171,7 +1171,7 @@ export default function AuthScreen({ onSuccess, onRegisterStatusChange, isAdminM
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] active:scale-[0.98] text-white font-bold py-3.5 rounded-xl transition duration-150 text-sm mt-6 shadow-[0_4px_20px_rgba(37,99,235,0.15)] flex items-center justify-center gap-2"
+                className="w-full bg-gradient-to-r from-[#087BFF] to-[#3D98FF] hover:from-[#0663D1] hover:to-[#087BFF] active:scale-[0.98] text-white font-bold py-3.5 rounded-xl transition duration-150 text-sm mt-6 shadow-[0_4px_20px_rgba(37,99,235,0.15)] flex items-center justify-center gap-2"
                 id="forgot-submit-btn"
               >
                 {loading ? (

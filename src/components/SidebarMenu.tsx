@@ -263,14 +263,14 @@ export default function SidebarMenu({
       {mobileMenuOpen && (
         <div
           onClick={() => setMobileMenuOpen && setMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs md:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-[#071B3A]/50 backdrop-blur-xs md:hidden transition-opacity"
         />
       )}
 
-      {/* Light Modern SaaS Sidebar */}
+      {/* Soft White Left Sidebar with Midnight Blue Top Header Corner */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200/90
+          fixed inset-y-0 left-0 z-50 bg-[#F5F8FC] border-r border-[#E1EAF5]
           flex flex-col justify-between shrink-0 transition-all duration-200 ease-out md:sticky md:top-0 md:h-screen
           ${isCollapsed ? 'w-[74px]' : 'w-[264px]'}
           ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
@@ -279,14 +279,14 @@ export default function SidebarMenu({
       >
         {/* Top Studio Brand Header */}
         <div className="flex flex-col min-h-0 flex-1">
-          <div className={`h-16 px-3.5 border-b border-slate-200/80 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} gap-2 shrink-0`}>
+          <div className={`h-16 px-3.5 bg-[#071B3A] border-b border-[#0B2450] flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} gap-2 shrink-0`}>
             <button
               type="button"
               onClick={() => handleSelect('dashboard', '')}
               className={`flex items-center gap-2.5 min-w-0 text-left focus:outline-none ${isCollapsed ? 'justify-center' : ''}`}
               title={studioName}
             >
-              <div className="h-9 w-9 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 flex items-center justify-center">
+              <div className="h-9 w-9 rounded-xl overflow-hidden bg-white border border-[#087BFF]/40 shrink-0 flex items-center justify-center">
                 <img
                   src={studioLogo}
                   alt={studioName}
@@ -299,10 +299,10 @@ export default function SidebarMenu({
               </div>
               {!isCollapsed && (
                 <div className="min-w-0 leading-tight">
-                  <p className="text-sm font-bold text-slate-900 truncate font-display tracking-tight">
+                  <p className="text-sm font-bold text-white truncate font-display tracking-tight">
                     {studioName}
                   </p>
-                  <p className="text-[11px] font-medium text-slate-500 truncate">
+                  <p className="text-[11px] font-medium text-[#B3D4FF] truncate">
                     Studio Management
                   </p>
                 </div>
@@ -313,7 +313,7 @@ export default function SidebarMenu({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen && setMobileMenuOpen(false)}
-                className="md:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+                className="md:hidden p-1.5 rounded-lg text-[#B3D4FF] hover:bg-[#0B2450] hover:text-white transition"
                 aria-label="Close Menu"
               >
                 <X className="h-4 w-4" />
@@ -322,7 +322,7 @@ export default function SidebarMenu({
                 <button
                   type="button"
                   onClick={() => setIsCollapsed(true)}
-                  className="hidden md:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                  className="hidden md:inline-flex p-1.5 rounded-lg text-[#B3D4FF] hover:text-white hover:bg-[#0B2450] transition"
                   title="Collapse Sidebar"
                   aria-label="Collapse Sidebar"
                 >
@@ -338,7 +338,7 @@ export default function SidebarMenu({
               <button
                 type="button"
                 onClick={() => setIsCollapsed(false)}
-                className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition"
+                className="p-2 rounded-lg text-[#0B2450] hover:text-[#087BFF] hover:bg-[#EAF3FF] transition"
                 title="Expand Sidebar"
                 aria-label="Expand Sidebar"
               >
@@ -359,7 +359,7 @@ export default function SidebarMenu({
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.id)}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-slate-400 hover:text-slate-600 transition-colors rounded-md"
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-[#718096] hover:text-[#14233F] transition-colors rounded-md"
                     >
                       <span className="truncate">{group.label}</span>
                       <ChevronDown
@@ -369,7 +369,7 @@ export default function SidebarMenu({
                       />
                     </button>
                   ) : (
-                    <div className="h-px bg-slate-100 mx-2 my-1.5" />
+                    <div className="h-px bg-[#E1EAF5] mx-2 my-1.5" />
                   )}
 
                   {/* Group Items */}
@@ -399,8 +399,8 @@ export default function SidebarMenu({
                                 text-[13px] transition-all duration-150 whitespace-nowrap
                                 ${
                                   isActive
-                                    ? 'bg-blue-50 text-blue-700 font-semibold'
-                                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                                    ? 'bg-[#087BFF] text-white font-semibold shadow-sm'
+                                    : 'text-[#14233F] hover:bg-[#EAF3FF] hover:text-[#071B3A] font-medium'
                                 }
                               `}
                             >
@@ -408,8 +408,8 @@ export default function SidebarMenu({
                                 <Icon
                                   className={`h-[17px] w-[17px] shrink-0 transition-colors ${
                                     isActive
-                                      ? 'text-blue-600'
-                                      : 'text-slate-400 group-hover:text-slate-600'
+                                      ? 'text-white'
+                                      : 'text-[#0B2450]/75 group-hover:text-[#087BFF]'
                                   }`}
                                 />
                                 {!isCollapsed && (
@@ -420,7 +420,7 @@ export default function SidebarMenu({
                               {!isCollapsed && item.badge && (
                                 <span
                                   className={`text-[11px] font-mono tabular-nums ml-2 shrink-0 ${
-                                    isActive ? 'text-blue-600 font-semibold' : 'text-slate-400'
+                                    isActive ? 'text-white/95 font-semibold' : 'text-[#718096]'
                                   }`}
                                 >
                                   {item.badge}
@@ -439,18 +439,18 @@ export default function SidebarMenu({
         </div>
 
         {/* Bottom Collapse / Logout Footer */}
-        <div className="p-3 border-t border-slate-200/80 space-y-1 shrink-0 bg-slate-50/50">
+        <div className="p-3 border-t border-[#E1EAF5] space-y-1 shrink-0 bg-[#F5F8FC]">
           <button
             type="button"
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className={`hidden md:flex w-full items-center ${isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-2xs transition`}
+            className={`hidden md:flex w-full items-center ${isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2 rounded-xl text-xs font-medium text-[#14233F] hover:bg-white hover:text-[#087BFF] border border-transparent hover:border-[#E1EAF5] transition`}
             title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
           >
             {isCollapsed ? (
-              <ChevronRight className="h-4 w-4 text-slate-500" />
+              <ChevronRight className="h-4 w-4 text-[#0B2450]" />
             ) : (
               <>
-                <ChevronLeft className="h-4 w-4 text-slate-400" />
+                <ChevronLeft className="h-4 w-4 text-[#0B2450]" />
                 <span>Collapse Sidebar</span>
               </>
             )}

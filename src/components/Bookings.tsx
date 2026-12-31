@@ -4,6 +4,7 @@ import {
   Plus, 
   Search, 
   Calendar, 
+  CalendarDays,
   Camera, 
   Printer, 
   CheckCircle, 
@@ -25,23 +26,38 @@ import {
   ChevronDown,
   ChevronUp,
   IndianRupee,
-  History
+  History,
+  Phone,
+  Briefcase,
+  CreditCard,
+  Lock,
+  RotateCcw,
+  ClipboardList,
+  CheckCircle2
 } from 'lucide-react';
 import { 
   Customer, 
   Booking, 
+  BookingCustomerRequirements,
+  BookingProgramItem,
+  BookingScheduleDates,
+  BookingServiceItem,
   JobType, 
   BookingStatus, 
   Employee, 
   Team, 
   CustomerRequirements, 
   TeamAssignment,
+  PaymentMethod,
   PaymentRecord
 } from '../types';
 import { dbBookings, dbAssignments, dbPayments } from '../services/dbService';
 import { useToast } from './Toast';
 import OrderTrackingModal from './OrderTrackingModal';
 import PaymentCollectionModal from './PaymentCollectionModal';
+import BookingProgramsSection from './bookings/BookingProgramsSection';
+import BookingRequirementsSection from './bookings/BookingRequirementsSection';
+import BookingSummarySection from './bookings/BookingSummarySection';
 import {
   computeBookingPaymentSummary,
   formatInrAmount,
@@ -50,6 +66,30 @@ import {
   getPaymentStatusMeta,
   roundCurrency,
 } from '../utils/paymentUtils';
+import {
+  buildPersistableScheduleDates,
+  computeBookingPricingSummary,
+  computeServicesSubtotal,
+  countPopulatedScheduleDates,
+  createEmptyCustomerRequirements,
+  createEmptyServiceItem,
+  extractBookingScheduleDates,
+  formatTimeDisplay,
+  getEmptyScheduleDates,
+  getPrimaryDeliveryDate,
+  getPrimaryEventDate,
+  getTodayIsoDate,
+  GST_RATE_PRESETS,
+  hasDetailedRequirementsData,
+  PAYMENT_MODE_OPTIONS,
+  resolveScheduleDateChange,
+  sanitizeCustomerRequirements,
+  sanitizePrograms,
+  sanitizeServiceItems,
+  SCHEDULE_DATE_FIELDS,
+  ScheduleDateKey,
+  SERVICE_PRESETS,
+} from '../utils/bookingScheduleUtils';
 
 interface BookingsProps {
   bookings: Booking[];
@@ -105,24 +145,42 @@ export default function Bookings({
   const [paymentModalTarget, setPaymentModalTarget] = useState<{ booking: Booking; tab: 'collect' | 'history' } | null>(null);
 
   // Modal Tab
-  const [modalTab, setModalTab] = useState<'basic' | 'requirements' | 'assignment'>('basic');
+  type ModalTabId =
+    | 'customer_dates'
+    | 'programs'
+    | 'requirements'
+    | 'event_services'
+    | 'payment'
+    | 'assignment'
+    | 'summary';
+  const [modalTab, setModalTab] = useState<ModalTabId>('customer_dates');
+  const [expandedScheduleId, setExpandedScheduleId] = useState<string | null>(null);
 
-  // Core Form State
+  // Core & Customer Form State
   const [customerId, setCustomerId] = useState(preselectedCustomer?.id || '');
+  const [alternatePhone, setAlternatePhone] = useState('');
   const [jobType, setJobType] = useState<JobType>('studio_shoot');
   const [subType, setSubType] = useState('');
   const [description, setDescription] = useState('');
-  const [bookingDate, setBookingDate] = useState(new Date().toISOString().split('T')[0]);
-  const [deliveryDate, setDeliveryDate] = useState(new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0]);
   const [status, setStatus] = useState<BookingStatus>('pending');
-  const [totalAmount, setTotalAmount] = useState<number>(0);
-  const [advancePaid, setAdvancePaid] = useState<number>(0);
   const [notes, setNotes] = useState('');
 
-  // Customer Requirement Form State
+  // Independent Booking & Schedule Dates (12 separate fields)
+  const [scheduleDates, setScheduleDates] = useState<Required<BookingScheduleDates>>(() =>
+    getEmptyScheduleDates()
+  );
+  const [savedDatesSnapshot, setSavedDatesSnapshot] = useState<Partial<Record<ScheduleDateKey, string>>>({});
+  const [allowClearDateKeys, setAllowClearDateKeys] = useState<Partial<Record<ScheduleDateKey, boolean>>>({});
+  const [protectedDateNotice, setProtectedDateNotice] = useState('');
+
+  // Event Information & Requirement Form State
+  const [eventName, setEventName] = useState('');
   const [eventType, setEventType] = useState('Wedding');
   const [eventTime, setEventTime] = useState('10:00 AM');
+  const [eventStartTime, setEventStartTime] = useState('');
+  const [eventEndTime, setEventEndTime] = useState('');
   const [venue, setVenue] = useState('');
+  const [venueAddress, setVenueAddress] = useState('');
   const [numberOfDays, setNumberOfDays] = useState(1);
   const [numberOfCameras, setNumberOfCameras] = useState(2);
   const [droneRequired, setDroneRequired] = useState(false);
@@ -135,6 +193,25 @@ export default function Bookings({
   const [videoEditingRequired, setVideoEditingRequired] = useState(true);
   const [highlightReelRequired, setHighlightReelRequired] = useState(true);
   const [specialInstructions, setSpecialInstructions] = useState('');
+
+  // Multi-row Work / Service Details State
+  const [serviceItems, setServiceItems] = useState<BookingServiceItem[]>([]);
+
+  // Section 1: Multiple Programs / Events State
+  const [programs, setPrograms] = useState<BookingProgramItem[]>([]);
+
+  // Section 2: Detailed Customer Requirements & Separate Internal Studio Notes
+  const [detailedRequirements, setDetailedRequirements] =
+    useState<BookingCustomerRequirements>(() => createEmptyCustomerRequirements());
+  const [internalStudioNotes, setInternalStudioNotes] = useState('');
+
+  // Payment Details Form State
+  const [totalAmount, setTotalAmount] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [gstRate, setGstRate] = useState<number>(0);
+  const [advancePaid, setAdvancePaid] = useState<number>(0);
+  const [paymentDate, setPaymentDate] = useState<string>(getTodayIsoDate());
+  const [paymentMode, setPaymentMode] = useState<PaymentMethod>('cash');
 
   // Team & Staff Assignment Form State
   const [selectedTeamId, setSelectedTeamId] = useState('');
@@ -152,6 +229,12 @@ export default function Bookings({
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Auto-filled customer reference
+  const selectedCustomer = useMemo(
+    () => customers.find((c) => c.id === customerId) || null,
+    [customers, customerId]
+  );
+
   // Existing recorded transactions for the booking being edited (prevents overwriting payment history)
   const editingBookingPayments = useMemo(() => {
     if (!editingBooking) return [];
@@ -162,20 +245,33 @@ export default function Bookings({
 
   const hasRecordedPaymentsOnEdit = editingBookingPayments.length > 0;
 
-  // Balance due calculation helper
-  const balanceDue = useMemo(() => {
-    return Math.max(0, roundCurrency(totalAmount) - roundCurrency(advancePaid));
-  }, [totalAmount, advancePaid]);
+  // Services subtotal helper
+  const servicesSubtotal = useMemo(
+    () => computeServicesSubtotal(serviceItems),
+    [serviceItems]
+  );
+
+  // Pricing summary helper (Base -> Discount -> GST -> Final Payable -> Remaining Due)
+  const pricingSummary = useMemo(
+    () => computeBookingPricingSummary(totalAmount, discountAmount, gstRate, advancePaid),
+    [totalAmount, discountAmount, gstRate, advancePaid]
+  );
+
+  // Active Event Date used for double-booking conflict detection (independent of Booking Date)
+  const activeConflictDate = scheduleDates.eventDate || scheduleDates.bookingDate;
 
   // DOUBLE BOOKING PREVENTION DETECTOR
-  // Checks which teams and staff are already booked on the selected `bookingDate`
+  // Checks which teams and staff are already booked on the selected Event Date
   const doubleBookingConflicts = useMemo(() => {
-    if (!bookingDate) return [];
+    if (!activeConflictDate) return [];
     const conflicts: string[] = [];
 
-    // Filter existing bookings on same date (excluding current edited booking)
+    // Filter existing bookings on same event date (excluding current edited booking)
     const sameDateBookings = bookings.filter(
-      b => b.bookingDate === bookingDate && b.id !== editingBooking?.id && b.status !== 'cancelled'
+      (b) =>
+        getPrimaryEventDate(b) === activeConflictDate &&
+        b.id !== editingBooking?.id &&
+        b.status !== 'cancelled'
     );
 
     if (sameDateBookings.length === 0) return [];
@@ -185,7 +281,7 @@ export default function Bookings({
       const busyTeamBooking = sameDateBookings.find(b => b.assignment?.teamId === selectedTeamId);
       if (busyTeamBooking) {
         const teamObj = teams.find(t => t.id === selectedTeamId);
-        conflicts.push(`Team "${teamObj?.name || 'Selected Team'}" is already booked for "${busyTeamBooking.subType}" on ${bookingDate}.`);
+        conflicts.push(`Team "${teamObj?.name || 'Selected Team'}" is already booked for "${busyTeamBooking.subType}" on ${activeConflictDate}.`);
       }
     }
 
@@ -215,14 +311,14 @@ export default function Bookings({
       if (busyBooking) {
         const emp = employees.find(e => e.id === empId);
         if (emp) {
-          conflicts.push(`Employee ${emp.name} (${emp.role}) is already assigned to "${busyBooking.subType}" on ${bookingDate}.`);
+          conflicts.push(`Employee ${emp.name} (${emp.role}) is already assigned to "${busyBooking.subType}" on ${activeConflictDate}.`);
         }
       }
     });
 
     return conflicts;
   }, [
-    bookingDate,
+    activeConflictDate,
     selectedTeamId,
     assignedLeaderId,
     assignedPhotographerIds,
@@ -245,24 +341,86 @@ export default function Bookings({
     }
   }, [openCreateTrigger]);
 
+  // Handle independent schedule date change with accidental-deletion guard on edit
+  const handleScheduleDateChange = (key: ScheduleDateKey, nextValue: string) => {
+    const result = resolveScheduleDateChange(
+      key,
+      nextValue,
+      editingBooking ? savedDatesSnapshot : {},
+      allowClearDateKeys
+    );
+    if (result.blocked) {
+      const fieldMeta = SCHEDULE_DATE_FIELDS.find((f) => f.key === key);
+      setProtectedDateNotice(
+        `"${fieldMeta?.label || key}" has a previously saved date (${result.value}). Click "Clear" next to the field to remove it intentionally.`
+      );
+      return;
+    }
+    setProtectedDateNotice('');
+    setScheduleDates((prev) => ({
+      ...prev,
+      [key]: result.value,
+    }));
+  };
+
+  const handleToggleExplicitClear = (key: ScheduleDateKey) => {
+    setAllowClearDateKeys((prev) => ({ ...prev, [key]: true }));
+    setScheduleDates((prev) => ({ ...prev, [key]: '' }));
+    setProtectedDateNotice('');
+  };
+
+  const handleRestoreSavedDate = (key: ScheduleDateKey) => {
+    const original = savedDatesSnapshot[key];
+    if (!original) return;
+    setAllowClearDateKeys((prev) => ({ ...prev, [key]: false }));
+    setScheduleDates((prev) => ({ ...prev, [key]: original }));
+    setProtectedDateNotice('');
+  };
+
+  // Service rows helpers
+  const handleAddServiceRow = () => {
+    setServiceItems((prev) => [...prev, createEmptyServiceItem()]);
+  };
+
+  const handleUpdateServiceRow = (
+    id: string,
+    patch: Partial<BookingServiceItem>
+  ) => {
+    setServiceItems((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, ...patch } : row))
+    );
+  };
+
+  const handleRemoveServiceRow = (id: string) => {
+    setServiceItems((prev) => prev.filter((row) => row.id !== id));
+  };
+
   // Handle open modal for create
   const handleOpenCreate = () => {
+    const today = getTodayIsoDate();
     setEditingBooking(null);
     setCustomerId(preselectedCustomer?.id || '');
+    setAlternatePhone('');
     setJobType('studio_shoot');
     setSubType('');
     setDescription('');
-    setBookingDate(new Date().toISOString().split('T')[0]);
-    setDeliveryDate(new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0]);
     setStatus('pending');
-    setTotalAmount(0);
-    setAdvancePaid(0);
     setNotes('');
 
-    // Requirements reset
+    // Independent dates: Booking Date defaults to today; all other dates stay blank
+    setScheduleDates(getEmptyScheduleDates(today));
+    setSavedDatesSnapshot({});
+    setAllowClearDateKeys({});
+    setProtectedDateNotice('');
+
+    // Event Info & Requirements reset
+    setEventName('');
     setEventType('Wedding');
     setEventTime('10:00 AM');
+    setEventStartTime('');
+    setEventEndTime('');
     setVenue('');
+    setVenueAddress('');
     setNumberOfDays(1);
     setNumberOfCameras(2);
     setDroneRequired(false);
@@ -276,6 +434,22 @@ export default function Bookings({
     setHighlightReelRequired(true);
     setSpecialInstructions('');
 
+    // Services reset
+    setServiceItems([]);
+
+    // Programs & Detailed Requirements reset
+    setPrograms([]);
+    setDetailedRequirements(createEmptyCustomerRequirements());
+    setInternalStudioNotes('');
+
+    // Payment reset
+    setTotalAmount(0);
+    setDiscountAmount(0);
+    setGstRate(0);
+    setAdvancePaid(0);
+    setPaymentDate(today);
+    setPaymentMode('cash');
+
     // Assignments reset
     setSelectedTeamId('');
     setAssignedLeaderId('');
@@ -288,61 +462,120 @@ export default function Bookings({
     setAssignedDriverId('');
     setAssignedHelperId('');
 
-    setModalTab('basic');
+    setModalTab('customer_dates');
     setErrorMsg('');
     setIsModalOpen(true);
   };
 
   // Handle open modal for edit
   const handleOpenEdit = (booking: Booking) => {
+    const extractedDates = extractBookingScheduleDates(booking);
     setEditingBooking(booking);
     setCustomerId(booking.customerId);
+    setAlternatePhone(booking.alternatePhone || '');
     setJobType(booking.jobType);
     setSubType(booking.subType);
     setDescription(booking.description || '');
-    setBookingDate(booking.bookingDate);
-    setDeliveryDate(booking.deliveryDate);
     setStatus(booking.status);
-    setTotalAmount(booking.totalAmount);
-    setAdvancePaid(booking.advancePaid);
     setNotes(booking.notes || '');
 
-    // Requirements preload
+    // Preload ALL saved dates accurately with accidental-deletion snapshot
+    setScheduleDates(extractedDates);
+    setSavedDatesSnapshot({ ...extractedDates });
+    setAllowClearDateKeys({});
+    setProtectedDateNotice('');
+
+    // Event Info & Requirements preload (reset defaults first so prior edit state never leaks)
     const req = booking.requirements;
-    if (req) {
-      setEventType(req.eventType || 'Wedding');
-      setEventTime(req.eventTime || '10:00 AM');
-      setVenue(req.venue || '');
-      setNumberOfDays(req.numberOfDays || 1);
-      setNumberOfCameras(req.numberOfCameras || 2);
-      setDroneRequired(!!req.droneRequired);
-      setLedWallRequired(!!req.ledWallRequired);
-      setCraneRequired(!!req.craneRequired);
-      setLiveStreamingRequired(!!req.liveStreamingRequired);
-      setPhotoEditingRequired(!!req.photoEditingRequired);
-      setAlbumDesignRequired(!!req.albumDesignRequired);
-      setAlbumPrintingRequired(!!req.albumPrintingRequired);
-      setVideoEditingRequired(!!req.videoEditingRequired);
-      setHighlightReelRequired(!!req.highlightReelRequired);
-      setSpecialInstructions(req.specialInstructions || '');
-    }
+    setEventName(booking.eventName || req?.eventName || '');
+    setEventType(req?.eventType || 'Wedding');
+    setEventTime(req?.eventTime || '10:00 AM');
+    setEventStartTime(booking.eventStartTime || req?.eventStartTime || '');
+    setEventEndTime(booking.eventEndTime || req?.eventEndTime || '');
+    setVenue(req?.venue || '');
+    setVenueAddress(booking.venueAddress || req?.venueAddress || '');
+    setNumberOfDays(req?.numberOfDays || 1);
+    setNumberOfCameras(req?.numberOfCameras || 2);
+    setDroneRequired(!!req?.droneRequired);
+    setLedWallRequired(!!req?.ledWallRequired);
+    setCraneRequired(!!req?.craneRequired);
+    setLiveStreamingRequired(!!req?.liveStreamingRequired);
+    setPhotoEditingRequired(req ? !!req.photoEditingRequired : true);
+    setAlbumDesignRequired(req ? !!req.albumDesignRequired : true);
+    setAlbumPrintingRequired(req ? !!req.albumPrintingRequired : true);
+    setVideoEditingRequired(req ? !!req.videoEditingRequired : true);
+    setHighlightReelRequired(req ? !!req.highlightReelRequired : true);
+    setSpecialInstructions(req?.specialInstructions || '');
 
-    // Assignments preload
+    // Services preload
+    setServiceItems(
+      Array.isArray(booking.services)
+        ? booking.services.map((item) => ({
+            ...item,
+            workStartDate: item.workStartDate || '',
+            expectedCompletionDate: item.expectedCompletionDate || '',
+            deliveryDate: item.deliveryDate || '',
+            workNotes: item.workNotes || '',
+          }))
+        : []
+    );
+
+    // Programs & Detailed Requirements preload
+    setPrograms(
+      Array.isArray(booking.programs)
+        ? booking.programs.map((p) => ({
+            ...p,
+            services: Array.isArray(p.services) ? [...p.services] : [],
+          }))
+        : []
+    );
+    const savedDetailed = booking.detailedRequirements;
+    setDetailedRequirements(
+      savedDetailed
+        ? {
+            ...createEmptyCustomerRequirements(),
+            ...savedDetailed,
+            photographyRequirements: Array.isArray(savedDetailed.photographyRequirements)
+              ? [...savedDetailed.photographyRequirements]
+              : [],
+            videographyRequirements: Array.isArray(savedDetailed.videographyRequirements)
+              ? [...savedDetailed.videographyRequirements]
+              : [],
+            referenceFiles: Array.isArray(savedDetailed.referenceFiles)
+              ? [...savedDetailed.referenceFiles]
+              : [],
+            customRequirements: Array.isArray(savedDetailed.customRequirements)
+              ? savedDetailed.customRequirements.map((c) => ({ ...c }))
+              : [],
+          }
+        : createEmptyCustomerRequirements()
+    );
+    setInternalStudioNotes(booking.internalStudioNotes || '');
+
+    // Payment preload (preserve legacy bookings with no subtotalAmount/discount/GST)
+    setTotalAmount(
+      booking.subtotalAmount !== undefined ? booking.subtotalAmount : booking.totalAmount
+    );
+    setDiscountAmount(booking.discountAmount || 0);
+    setGstRate(booking.gstRate || 0);
+    setAdvancePaid(booking.advancePaid);
+    setPaymentDate(booking.paymentDate || getTodayIsoDate());
+    setPaymentMode(booking.paymentMode || 'cash');
+
+    // Assignments preload (reset first so prior edit state never leaks)
     const asgn = booking.assignment;
-    if (asgn) {
-      setSelectedTeamId(asgn.teamId || '');
-      setAssignedLeaderId(asgn.teamLeaderId || '');
-      setAssignedPhotographerIds(asgn.photographerIds || []);
-      setAssignedCinematographerIds(asgn.cinematographerIds || []);
-      setAssignedDroneOperatorId(asgn.droneOperatorId || '');
-      setAssignedVideoEditorId(asgn.videoEditorId || '');
-      setAssignedPhotoEditorId(asgn.photoEditorId || '');
-      setAssignedAlbumDesignerId(asgn.albumDesignerId || '');
-      setAssignedDriverId(asgn.driverId || '');
-      setAssignedHelperId(asgn.helperId || '');
-    }
+    setSelectedTeamId(asgn?.teamId || '');
+    setAssignedLeaderId(asgn?.teamLeaderId || '');
+    setAssignedPhotographerIds(asgn?.photographerIds || []);
+    setAssignedCinematographerIds(asgn?.cinematographerIds || []);
+    setAssignedDroneOperatorId(asgn?.droneOperatorId || '');
+    setAssignedVideoEditorId(asgn?.videoEditorId || '');
+    setAssignedPhotoEditorId(asgn?.photoEditorId || '');
+    setAssignedAlbumDesignerId(asgn?.albumDesignerId || '');
+    setAssignedDriverId(asgn?.driverId || '');
+    setAssignedHelperId(asgn?.helperId || '');
 
-    setModalTab('basic');
+    setModalTab('customer_dates');
     setErrorMsg('');
     setIsModalOpen(true);
   };
@@ -353,16 +586,24 @@ export default function Bookings({
     if (isSubmitting) return;
 
     if (!customerId) {
+      setModalTab('customer_dates');
       setErrorMsg('Please select a customer.');
       return;
     }
     if (!subType.trim()) {
+      setModalTab('customer_dates');
       setErrorMsg('Please enter a job title or event subtype.');
+      return;
+    }
+    if (!scheduleDates.bookingDate) {
+      setModalTab('customer_dates');
+      setErrorMsg('Please select a Booking Date.');
       return;
     }
 
     const customer = customers.find(c => c.id === customerId);
     if (!customer) {
+      setModalTab('customer_dates');
       setErrorMsg('Selected customer is invalid.');
       return;
     }
@@ -370,12 +611,25 @@ export default function Bookings({
     setIsSubmitting(true);
     setErrorMsg('');
 
-    // Prepare Requirements Payload
+    const persistableDates = buildPersistableScheduleDates(scheduleDates);
+    const cleanBookingDate = scheduleDates.bookingDate || getTodayIsoDate();
+    const cleanEventDate = scheduleDates.eventDate || '';
+    const cleanEventEndDate = scheduleDates.eventEndDate || '';
+    const cleanFinalDelivery = scheduleDates.finalProjectDeliveryDate || '';
+    const cleanServices = sanitizeServiceItems(serviceItems);
+    const displayEventTime = formatTimeDisplay(eventStartTime, eventEndTime, eventTime);
+
+    // Prepare Requirements Payload (never overwrite eventDate with bookingDate)
     const requirementsObj: CustomerRequirements = {
       eventType,
-      eventDate: bookingDate,
-      eventTime,
+      eventName: eventName.trim() || undefined,
+      eventDate: cleanEventDate,
+      eventEndDate: cleanEventEndDate || undefined,
+      eventTime: displayEventTime,
+      eventStartTime: eventStartTime.trim() || undefined,
+      eventEndTime: eventEndTime.trim() || undefined,
       venue: venue.trim(),
+      venueAddress: venueAddress.trim() || undefined,
       numberOfDays: Number(numberOfDays) || 1,
       numberOfCameras: Number(numberOfCameras) || 1,
       droneRequired,
@@ -387,7 +641,7 @@ export default function Bookings({
       albumPrintingRequired,
       videoEditingRequired,
       highlightReelRequired,
-      requiredDeliveryDate: deliveryDate,
+      requiredDeliveryDate: cleanFinalDelivery,
       specialInstructions: specialInstructions.trim() || undefined,
     };
 
@@ -441,8 +695,8 @@ export default function Bookings({
 
     try {
       let savedBookingId = '';
-      const cleanTotal = Math.max(0, roundCurrency(totalAmount));
-      const cleanAdvanceInput = Math.max(0, roundCurrency(advancePaid));
+      const cleanTotal = pricingSummary.finalTotal;
+      const cleanAdvanceInput = pricingSummary.advancePaid;
       const studioIdVal = studioProfile?.id || studioProfile?.uid || studioProfile?.studioId;
 
       if (editingBooking) {
@@ -467,12 +721,30 @@ export default function Bookings({
           customerId,
           customerName: customer.name,
           customerPhone: customer.phone,
+          alternatePhone: alternatePhone.trim() || '',
           jobType,
           subType: subType.trim(),
           description: description.trim() || '',
-          bookingDate,
-          deliveryDate,
+          bookingDate: cleanBookingDate,
+          eventDate: cleanEventDate,
+          eventEndDate: cleanEventEndDate,
+          deliveryDate: cleanFinalDelivery,
+          eventName: eventName.trim() || '',
+          venueAddress: venueAddress.trim() || '',
+          eventStartTime: eventStartTime.trim() || '',
+          eventEndTime: eventEndTime.trim() || '',
+          scheduleDates: persistableDates,
+          services: cleanServices,
+          programs: sanitizePrograms(programs),
+          detailedRequirements: sanitizeCustomerRequirements(detailedRequirements),
+          internalStudioNotes: internalStudioNotes.trim() || '',
           status,
+          subtotalAmount: pricingSummary.baseAmount,
+          discountAmount: pricingSummary.discountAmount,
+          gstRate: pricingSummary.gstRate,
+          gstAmount: pricingSummary.gstAmount,
+          paymentDate: paymentDate || '',
+          paymentMode,
           totalAmount: cleanTotal,
           advancePaid: effectivePaid,
           balanceDue: recalculatedBalance,
@@ -484,7 +756,8 @@ export default function Bookings({
         showSuccess(`Updated order "${subType.trim()}"`);
       } else {
         if (cleanTotal > 0 && cleanAdvanceInput > cleanTotal) {
-          setErrorMsg('Advance received cannot exceed the total order amount.');
+          setModalTab('payment');
+          setErrorMsg('Advance received cannot exceed the final payable order amount.');
           setIsSubmitting(false);
           return;
         }
@@ -501,12 +774,30 @@ export default function Bookings({
           customerId,
           customerName: customer.name,
           customerPhone: customer.phone,
+          alternatePhone: alternatePhone.trim() || '',
           jobType,
           subType: subType.trim(),
           description: description.trim() || '',
-          bookingDate,
-          deliveryDate,
+          bookingDate: cleanBookingDate,
+          eventDate: cleanEventDate,
+          eventEndDate: cleanEventEndDate,
+          deliveryDate: cleanFinalDelivery,
+          eventName: eventName.trim() || '',
+          venueAddress: venueAddress.trim() || '',
+          eventStartTime: eventStartTime.trim() || '',
+          eventEndTime: eventEndTime.trim() || '',
+          scheduleDates: persistableDates,
+          services: cleanServices,
+          programs: sanitizePrograms(programs),
+          detailedRequirements: sanitizeCustomerRequirements(detailedRequirements),
+          internalStudioNotes: internalStudioNotes.trim() || '',
           status,
+          subtotalAmount: pricingSummary.baseAmount,
+          discountAmount: pricingSummary.discountAmount,
+          gstRate: pricingSummary.gstRate,
+          gstAmount: pricingSummary.gstAmount,
+          paymentDate: paymentDate || '',
+          paymentMode,
           totalAmount: cleanTotal,
           advancePaid: cleanAdvanceInput,
           balanceDue: initialBalance,
@@ -519,7 +810,7 @@ export default function Bookings({
         // Log initial advance payment as a separate transaction in Firestore
         if (savedBookingId && cleanAdvanceInput > 0) {
           const orderNo = getBookingOrderNumber({ id: savedBookingId });
-          const payDate = new Date().toISOString().split('T')[0];
+          const payDate = paymentDate || getTodayIsoDate();
           const isFull = cleanTotal > 0 && initialBalance <= 0;
           await dbPayments.add({
             ...(studioIdVal ? { studioId: studioIdVal } : {}),
@@ -534,7 +825,7 @@ export default function Bookings({
             orderTotalAmount: cleanTotal,
             previousBalance: cleanTotal,
             remainingBalance: initialBalance,
-            paymentMethod: 'cash',
+            paymentMethod: paymentMode,
             paymentType: isFull ? 'full' : 'advance',
             paymentDate: payDate,
             status: isFull ? 'fully_paid' : 'advance_received',
@@ -550,7 +841,7 @@ export default function Bookings({
       if (savedBookingId) {
         await dbAssignments.setAssignment(savedBookingId, {
           ...assignmentObj,
-          bookingDate
+          bookingDate: cleanEventDate || cleanBookingDate,
         });
       }
 
@@ -604,7 +895,7 @@ export default function Bookings({
     switch (s) {
       case 'completed': return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'delivered': return 'bg-blue-50 text-blue-700 border-blue-200';
-      case 'designing': return 'bg-purple-50 text-purple-700 border-purple-200';
+      case 'designing': return 'bg-blue-50 text-blue-700 border-blue-200';
       case 'printing': return 'bg-amber-50 text-amber-700 border-amber-200';
       case 'cancelled': return 'bg-rose-50 text-rose-700 border-rose-200';
       default: return 'bg-slate-100 text-slate-700 border-slate-200';
@@ -697,71 +988,189 @@ export default function Bookings({
             <motion.div
               layout
               key={b.id}
-              className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm hover:shadow-md transition flex flex-col md:flex-row justify-between gap-4"
+              className="bg-white rounded-2xl border border-[#E1EAF5] shadow-2xs hover:shadow-md hover:border-[#087BFF]/40 transition overflow-hidden"
             >
-              {/* Info Left */}
-              <div className="space-y-2 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+              {/* 1. BOOKING HEADER */}
+              <div className="px-4 sm:px-5 py-3 bg-[#F5F8FC] border-b border-[#E1EAF5] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-mono font-extrabold text-[#071B3A] bg-white border border-[#E1EAF5] px-2.5 py-0.5 rounded-lg whitespace-nowrap">
                     #{orderNo}
                   </span>
 
-                  <span className={`px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${getStatusBadge(b.status)}`}>
+                  <span className={`px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full border whitespace-nowrap ${getStatusBadge(b.status)}`}>
                     {b.status}
                   </span>
-
-                  <span className={`px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full border ${payMeta.badgeClass}`}>
-                    {payMeta.label}
-                  </span>
-
-                  <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                    {b.jobType === 'studio_shoot' ? '📷 Photo Studio' : '🖨️ Printing Press'}
-                  </span>
-
-                  {b.assignment?.teamName && (
-                    <span className="text-[11px] font-extrabold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                      Team: {b.assignment.teamName}
-                    </span>
-                  )}
                 </div>
 
-                <div>
-                  <h3 className="text-base font-black text-slate-900 font-display">
-                    {b.subType}
-                  </h3>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">
-                    Customer: <strong className="text-slate-800">{b.customerName}</strong> ({b.customerPhone})
-                  </p>
-                </div>
-
-                {/* Event Requirements Badges */}
-                {b.requirements && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] font-semibold text-slate-600">
-                    <span className="bg-slate-100 px-2 py-0.5 rounded">📍 {b.requirements.venue || 'No Venue'}</span>
-                    <span className="bg-slate-100 px-2 py-0.5 rounded">🎥 {b.requirements.numberOfCameras || 1} Cameras</span>
-                    {b.requirements.droneRequired && <span className="bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold">🛸 Drone</span>}
-                    {b.requirements.albumPrintingRequired && <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded font-bold">📖 Album</span>}
-                  </div>
-                )}
+                <span className={`px-2.5 py-0.5 text-[10px] font-extrabold uppercase rounded-full border whitespace-nowrap ${payMeta.badgeClass}`}>
+                  {payMeta.label}
+                </span>
               </div>
 
-              {/* Dates & Payment Right */}
-              <div className="flex flex-wrap items-center md:justify-end gap-5 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
-                <div className="text-xs space-y-1">
-                  <p className="text-slate-500">Event Date: <strong className="text-slate-800">{b.bookingDate}</strong></p>
-                  <p className="text-slate-500">Delivery Date: <strong className="text-blue-600">{b.deliveryDate}</strong></p>
+              {/* MAIN CONTENT: 2. BOOKING INFO | 3. EVENT DETAILS | 4. PAYMENT SUMMARY */}
+              <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* 2. BOOKING INFORMATION */}
+                <div className="lg:col-span-4 min-w-0 space-y-2.5">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#718096] mb-1">
+                      Booking Information
+                    </p>
+                    <h3 className="text-base font-black text-[#14233F] font-display leading-snug break-words">
+                      {b.subType}
+                    </h3>
+                  </div>
+
+                  <div className="space-y-1 text-xs">
+                    <p className="flex items-center gap-1.5 text-[#14233F] font-semibold min-w-0">
+                      <User className="h-3.5 w-3.5 text-[#087BFF] shrink-0" />
+                      <span className="truncate">{b.customerName}</span>
+                    </p>
+                    <p className="flex items-center gap-1.5 text-[#718096] font-medium tabular-nums min-w-0">
+                      <Phone className="h-3.5 w-3.5 text-[#0B2450]/70 shrink-0" />
+                      <span className="truncate">{b.customerPhone}</span>
+                    </p>
+                  </div>
+
+                  <div className="pt-0.5">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0B2450] bg-[#EAF3FF] border border-[#D5E8FF] px-2.5 py-1 rounded-lg">
+                      {b.jobType === 'studio_shoot' ? (
+                        <>
+                          <Camera className="h-3.5 w-3.5 text-[#087BFF] shrink-0" />
+                          <span>Photo Studio</span>
+                        </>
+                      ) : (
+                        <>
+                          <Printer className="h-3.5 w-3.5 text-[#087BFF] shrink-0" />
+                          <span>Printing Press</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="text-xs space-y-1 text-right min-w-[132px]">
-                  <p className="text-sm font-black text-slate-900">{formatInrAmount(paySummary.totalAmount)}</p>
-                  <p className="text-[11px] text-emerald-600 font-bold">Paid: {formatInrAmount(paySummary.paidAmount)}</p>
-                  {paySummary.remainingBalance > 0 ? (
-                    <p className="text-[11px] text-rose-600 font-bold">Due: {formatInrAmount(paySummary.remainingBalance)}</p>
-                  ) : (
-                    <span className="text-[9px] font-black uppercase text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Cleared</span>
-                  )}
-                  <div className="pt-0.5">
-                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                {/* 3. EVENT DETAILS */}
+                <div className="lg:col-span-5 min-w-0 pt-4 border-t border-[#E1EAF5] lg:pt-0 lg:border-t-0 lg:border-l lg:pl-5 space-y-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#718096]">
+                    Event Details
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-[#718096] font-medium flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5 text-[#0B2450]/70 shrink-0" />
+                        <span>Event Date</span>
+                      </p>
+                      <p className="font-bold text-[#14233F] tabular-nums mt-0.5 truncate">
+                        {getPrimaryEventDate(b) || '—'}
+                      </p>
+                    </div>
+
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-[#718096] font-medium flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5 text-[#087BFF] shrink-0" />
+                        <span>Delivery Date</span>
+                      </p>
+                      <p className="font-bold text-[#087BFF] tabular-nums mt-0.5 truncate">
+                        {getPrimaryDeliveryDate(b) || '—'}
+                      </p>
+                    </div>
+
+                    {b.requirements && (
+                      <div className="min-w-0">
+                        <p className="text-[11px] text-[#718096] font-medium flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-[#0B2450]/70 shrink-0" />
+                          <span>Event Location</span>
+                        </p>
+                        <p
+                          className="font-semibold text-[#14233F] mt-0.5 truncate"
+                          title={b.requirements.venue || 'No Venue'}
+                        >
+                          {b.requirements.venue || 'No Venue'}
+                        </p>
+                      </div>
+                    )}
+
+                    {(b.assignment?.teamName || b.requirements) && (
+                      <div className="min-w-0">
+                        <p className="text-[11px] text-[#718096] font-medium flex items-center gap-1">
+                          <Users className="h-3.5 w-3.5 text-[#087BFF] shrink-0" />
+                          <span>Team / Camera</span>
+                        </p>
+                        <div className="mt-0.5 space-y-1">
+                          {b.assignment?.teamName && (
+                            <p
+                              className="font-bold text-[#0B2450] truncate"
+                              title={`Team: ${b.assignment.teamName}`}
+                            >
+                              {b.assignment.teamName}
+                            </p>
+                          )}
+                          {b.requirements && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-[#4A5B75]">
+                              <span className="bg-[#F5F8FC] border border-[#E1EAF5] px-2 py-0.5 rounded whitespace-nowrap">
+                                🎥 {b.requirements.numberOfCameras || 1} Cameras
+                              </span>
+                              {b.requirements.droneRequired && (
+                                <span className="bg-[#EAF3FF] text-[#087BFF] px-2 py-0.5 rounded font-bold whitespace-nowrap">
+                                  🛸 Drone
+                                </span>
+                              )}
+                              {b.requirements.albumPrintingRequired && (
+                                <span className="bg-[#EAF3FF] text-[#0B2450] px-2 py-0.5 rounded font-bold whitespace-nowrap">
+                                  📖 Album
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 4. PAYMENT SUMMARY */}
+                <div className="lg:col-span-3 min-w-0 pt-4 border-t border-[#E1EAF5] lg:pt-0 lg:border-t-0 lg:border-l lg:pl-5 space-y-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#718096]">
+                    Payment Summary
+                  </p>
+
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#718096] font-medium">Total</span>
+                      <span className="text-sm font-black text-[#14233F] tabular-nums">
+                        {formatInrAmount(paySummary.totalAmount)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#718096] font-medium">Paid</span>
+                      <span className="font-bold text-emerald-600 tabular-nums">
+                        {formatInrAmount(paySummary.paidAmount)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#718096] font-medium">Remaining Due</span>
+                      {paySummary.remainingBalance > 0 ? (
+                        <span className="font-bold text-rose-600 tabular-nums">
+                          {formatInrAmount(paySummary.remainingBalance)}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          Cleared
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-1 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-[#718096]">
+                      <span>Progress</span>
+                      <span className="tabular-nums text-[#14233F] font-bold">
+                        {paySummary.progressPercent}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full bg-[#EAF3FF] rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${payMeta.barClass}`}
                         style={{ width: `${paySummary.progressPercent}%` }}
@@ -769,63 +1178,257 @@ export default function Bookings({
                     </div>
                   </div>
                 </div>
+              </div>
 
-                {/* Actions */}
+              {/* 5. ACTION BUTTONS */}
+              <div className="px-4 sm:px-5 py-3 bg-[#F5F8FC]/70 border-t border-[#E1EAF5] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   {paySummary.remainingBalance > 0 && b.status !== 'cancelled' && (
                     <button
                       onClick={() => setPaymentModalTarget({ booking: b, tab: 'collect' })}
-                      className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl transition flex items-center gap-1 shadow-xs"
+                      className="px-3.5 py-2 text-xs font-bold bg-[#087BFF] text-white hover:bg-[#0663D1] rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap"
                       title="Collect Payment"
                     >
-                      <IndianRupee className="h-3.5 w-3.5" />
-                      Collect Payment
+                      <IndianRupee className="h-3.5 w-3.5 shrink-0" />
+                      <span>Collect Payment</span>
                     </button>
                   )}
 
                   <button
                     onClick={() => setPaymentModalTarget({ booking: b, tab: 'history' })}
-                    className="px-2.5 py-1.5 text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl transition flex items-center gap-1"
+                    className="px-3 py-2 text-xs font-bold bg-white text-[#071B3A] border border-[#E1EAF5] hover:bg-[#EAF3FF] hover:border-[#B3D4FF] rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap"
                     title="View Payment History & Receipts"
                   >
-                    <History className="h-3.5 w-3.5" />
-                    History ({paySummary.transactionCount})
+                    <History className="h-3.5 w-3.5 text-[#087BFF] shrink-0" />
+                    <span>History ({paySummary.transactionCount})</span>
                   </button>
 
                   <button
                     onClick={() => setTrackingBooking(b)}
-                    className="px-3 py-1.5 text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 rounded-xl transition flex items-center gap-1.5"
+                    className="px-3.5 py-2 text-xs font-bold bg-[#071B3A] text-white hover:bg-[#0B2450] rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap"
                     title="Track Order Progress"
                   >
-                    <Sliders className="h-3.5 w-3.5" />
-                    Track
+                    <Sliders className="h-3.5 w-3.5 shrink-0" />
+                    <span>Track</span>
                   </button>
 
+                  {(countPopulatedScheduleDates(b.scheduleDates) > 0 ||
+                    (b.services && b.services.length > 0) ||
+                    (b.programs && b.programs.length > 0) ||
+                    hasDetailedRequirementsData(b.detailedRequirements) ||
+                    Boolean(b.internalStudioNotes?.trim()) ||
+                    b.alternatePhone ||
+                    b.venueAddress ||
+                    b.eventName) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedScheduleId((prev) => (prev === b.id ? null : b.id))
+                      }
+                      className="px-3 py-2 text-xs font-bold bg-white text-[#0B2450] border border-[#E1EAF5] hover:bg-[#EAF3FF] hover:border-[#B3D4FF] rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      title="View Saved Programs, Requirements & Schedule"
+                    >
+                      <ClipboardList className="h-3.5 w-3.5 text-[#087BFF] shrink-0" />
+                      <span>
+                        Details
+                        {b.programs && b.programs.length > 0
+                          ? ` (${b.programs.length})`
+                          : b.services && b.services.length > 0
+                          ? ` (${b.services.length})`
+                          : ''}
+                      </span>
+                      {expandedScheduleId === b.id ? (
+                        <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                   <button
                     onClick={() => onGenerateInvoice(b)}
-                    className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-xl transition"
+                    className="px-3 py-2 text-xs font-bold text-[#087BFF] bg-[#EAF3FF] hover:bg-[#087BFF] hover:text-white border border-[#B3D4FF] rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap"
                     title="Generate Invoice"
                   >
-                    <FileText className="h-4 w-4" />
+                    <FileText className="h-3.5 w-3.5 shrink-0" />
+                    <span>Invoice</span>
                   </button>
 
                   <button
                     onClick={() => handleOpenEdit(b)}
-                    className="p-2 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+                    className="px-3 py-2 text-xs font-bold text-[#14233F] bg-white hover:bg-[#EAF3FF] border border-[#E1EAF5] rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap"
                     title="Edit Order"
                   >
-                    <Edit className="h-4 w-4" />
+                    <Edit className="h-3.5 w-3.5 text-[#0B2450] shrink-0" />
+                    <span>Edit</span>
                   </button>
 
                   <button
                     onClick={() => handleDelete(b.id)}
-                    className="p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition"
+                    className="px-3 py-2 text-xs font-bold text-rose-600 bg-white hover:bg-rose-50 border border-rose-200 rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap"
                     title="Delete Order"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>Delete</span>
                   </button>
                 </div>
               </div>
+
+              {/* EXPANDABLE SAVED PROGRAMS, REQUIREMENTS, SCHEDULE & SERVICES DETAILS */}
+              {expandedScheduleId === b.id && (() => {
+                const allDates = extractBookingScheduleDates(b);
+                const populatedDateFields = SCHEDULE_DATE_FIELDS.filter(
+                  (f) => Boolean(allDates[f.key])
+                );
+                const timeText = formatTimeDisplay(
+                  b.eventStartTime || b.requirements?.eventStartTime,
+                  b.eventEndTime || b.requirements?.eventEndTime,
+                  b.requirements?.eventTime
+                );
+                const hasSavedProgramsOrReqs =
+                  (b.programs && b.programs.length > 0) ||
+                  hasDetailedRequirementsData(b.detailedRequirements) ||
+                  Boolean(b.internalStudioNotes?.trim());
+                return (
+                  <div className="px-4 sm:px-5 py-4 bg-white border-t border-[#E1EAF5] space-y-4">
+                    {hasSavedProgramsOrReqs && (
+                      <BookingSummarySection
+                        compact
+                        programs={b.programs || []}
+                        requirements={b.detailedRequirements}
+                        specialInstructions={b.requirements?.specialInstructions}
+                        internalStudioNotes={b.internalStudioNotes}
+                      />
+                    )}
+                    {(b.eventName || b.requirements?.eventName || b.alternatePhone || b.venueAddress || b.requirements?.venueAddress || timeText) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl p-3">
+                        {(b.eventName || b.requirements?.eventName) && (
+                          <div>
+                            <p className="text-[10px] font-bold uppercase text-[#718096]">Event Name</p>
+                            <p className="font-bold text-[#14233F] mt-0.5">{b.eventName || b.requirements?.eventName}</p>
+                          </div>
+                        )}
+                        {b.alternatePhone && (
+                          <div>
+                            <p className="text-[10px] font-bold uppercase text-[#718096]">Alternate Mobile</p>
+                            <p className="font-bold text-[#14233F] tabular-nums mt-0.5">{b.alternatePhone}</p>
+                          </div>
+                        )}
+                        {timeText && (
+                          <div>
+                            <p className="text-[10px] font-bold uppercase text-[#718096]">Event Time</p>
+                            <p className="font-bold text-[#14233F] tabular-nums mt-0.5">{timeText}</p>
+                          </div>
+                        )}
+                        {(b.venueAddress || b.requirements?.venueAddress) && (
+                          <div className="sm:col-span-2 lg:col-span-1">
+                            <p className="text-[10px] font-bold uppercase text-[#718096]">Venue Address</p>
+                            <p className="font-semibold text-[#14233F] mt-0.5 break-words">{b.venueAddress || b.requirements?.venueAddress}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {populatedDateFields.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#718096] mb-2">
+                          Saved Booking & Delivery Schedule
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-xs">
+                          {populatedDateFields.map((field) => (
+                            <div
+                              key={field.key}
+                              className="bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl px-3 py-2"
+                            >
+                              <p className="text-[10px] font-semibold text-[#718096] truncate">
+                                {field.label}
+                              </p>
+                              <p className="font-bold text-[#14233F] tabular-nums mt-0.5">
+                                {allDates[field.key]}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {b.services && b.services.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#718096] mb-2">
+                          Work / Service Items ({b.services.length})
+                        </p>
+                        <div className="overflow-x-auto border border-[#E1EAF5] rounded-xl">
+                          <table className="w-full text-left text-xs min-w-[540px]">
+                            <thead className="bg-[#F5F8FC] text-[#0B2450] border-b border-[#E1EAF5]">
+                              <tr>
+                                <th className="px-3 py-2 font-bold">Service</th>
+                                <th className="px-3 py-2 font-bold text-center">Qty</th>
+                                <th className="px-3 py-2 font-bold text-right">Price</th>
+                                <th className="px-3 py-2 font-bold">Work Dates</th>
+                                <th className="px-3 py-2 font-bold">Delivery</th>
+                                <th className="px-3 py-2 font-bold">Notes</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#E1EAF5]">
+                              {b.services.map((svc) => (
+                                <tr key={svc.id} className="bg-white">
+                                  <td className="px-3 py-2 font-bold text-[#14233F]">{svc.serviceName}</td>
+                                  <td className="px-3 py-2 text-center tabular-nums text-[#14233F]">{svc.quantity}</td>
+                                  <td className="px-3 py-2 text-right tabular-nums font-semibold text-[#14233F]">
+                                    {formatInrAmount(svc.price)}
+                                  </td>
+                                  <td className="px-3 py-2 text-[#718096] tabular-nums whitespace-nowrap">
+                                    {svc.workStartDate || '—'}
+                                    {svc.expectedCompletionDate ? ` → ${svc.expectedCompletionDate}` : ''}
+                                  </td>
+                                  <td className="px-3 py-2 text-[#087BFF] font-semibold tabular-nums whitespace-nowrap">
+                                    {svc.deliveryDate || '—'}
+                                  </td>
+                                  <td className="px-3 py-2 text-[#718096]">{svc.workNotes || '—'}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {((b.discountAmount || 0) > 0 || (b.gstAmount || 0) > 0) && (
+                      <div className="flex flex-wrap items-center gap-4 text-xs bg-[#EAF3FF]/60 border border-[#D5E8FF] rounded-xl px-3.5 py-2">
+                        <span className="text-[#718096]">
+                          Base Amount:{' '}
+                          <strong className="text-[#14233F] tabular-nums">
+                            {formatInrAmount(b.subtotalAmount ?? b.totalAmount)}
+                          </strong>
+                        </span>
+                        {(b.discountAmount || 0) > 0 && (
+                          <span className="text-[#718096]">
+                            Discount:{' '}
+                            <strong className="text-emerald-700 tabular-nums">
+                              -{formatInrAmount(b.discountAmount || 0)}
+                            </strong>
+                          </span>
+                        )}
+                        {(b.gstAmount || 0) > 0 && (
+                          <span className="text-[#718096]">
+                            GST ({b.gstRate || 0}%):{' '}
+                            <strong className="text-[#0B2450] tabular-nums">
+                              +{formatInrAmount(b.gstAmount || 0)}
+                            </strong>
+                          </span>
+                        )}
+                        {b.paymentMode && (
+                          <span className="text-[#718096] uppercase">
+                            Mode: <strong className="text-[#14233F]">{b.paymentMode.replace('_', ' ')}</strong>
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </motion.div>
             );
           })}
@@ -835,21 +1438,28 @@ export default function Bookings({
       {/* CREATE / EDIT ORDER MODAL */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-[#071B3A]/70 backdrop-blur-sm overflow-y-auto">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 my-8 space-y-5"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="bg-white rounded-3xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl border border-[#E1EAF5] my-4 sm:my-6 space-y-4"
             >
               {/* Modal Header */}
-              <div className="flex justify-between items-center pb-3 border-b border-slate-100">
-                <h3 className="text-lg font-black text-slate-900 font-display">
-                  {editingBooking ? 'Edit Booking Order' : 'Create Customer Booking Order'}
-                </h3>
+              <div className="flex justify-between items-center gap-3 pb-3 border-b border-[#E1EAF5]">
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-xl font-black text-[#071B3A] font-display truncate">
+                    {editingBooking ? 'Edit Booking Order' : 'Create Customer Booking Order'}
+                  </h3>
+                  <p className="text-xs text-[#718096] mt-0.5">
+                    Manage customer details, independent booking & delivery schedule, services, and payment.
+                  </p>
+                </div>
                 <button
+                  type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100"
+                  className="p-2 text-[#718096] hover:text-[#071B3A] rounded-full hover:bg-[#EAF3FF] transition shrink-0"
+                  aria-label="Close modal"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -857,7 +1467,7 @@ export default function Bookings({
 
               {/* Double Booking Warning Alert */}
               {doubleBookingConflicts.length > 0 && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs space-y-1">
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs space-y-1">
                   <div className="flex items-center gap-1.5 text-amber-800 font-extrabold">
                     <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
                     <span>Double Booking Conflict Warning!</span>
@@ -871,34 +1481,44 @@ export default function Bookings({
               )}
 
               {/* Modal Tab Headers */}
-              <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setModalTab('basic')}
-                  className={`flex-1 py-2 rounded-xl transition ${
-                    modalTab === 'basic' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  1. Basic Details & Pricing
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalTab('requirements')}
-                  className={`flex-1 py-2 rounded-xl transition ${
-                    modalTab === 'requirements' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  2. Customer Requirements
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalTab('assignment')}
-                  className={`flex-1 py-2 rounded-xl transition ${
-                    modalTab === 'assignment' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  3. Team & Staff Assignment
-                </button>
+              <div className="flex flex-wrap gap-1.5 bg-[#F5F8FC] border border-[#E1EAF5] p-1.5 rounded-2xl text-[11px] font-bold">
+                {(
+                  [
+                    { id: 'customer_dates', label: '1. Customer & Dates', icon: CalendarDays },
+                    {
+                      id: 'programs',
+                      label: `2. Programs${programs.length > 0 ? ` (${programs.length})` : ''}`,
+                      icon: Sparkles,
+                    },
+                    { id: 'requirements', label: '3. Requirements', icon: ClipboardList },
+                    {
+                      id: 'event_services',
+                      label: `4. Event & Services${serviceItems.length > 0 ? ` (${serviceItems.length})` : ''}`,
+                      icon: Briefcase,
+                    },
+                    { id: 'payment', label: '5. Payment', icon: CreditCard },
+                    { id: 'assignment', label: '6. Team & Gear', icon: Users },
+                    { id: 'summary', label: '7. Summary', icon: CheckCircle2 },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = modalTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setModalTab(tab.id)}
+                      className={`flex-1 min-w-[125px] sm:min-w-0 py-2 px-2.5 rounded-xl transition flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                        active
+                          ? 'bg-[#087BFF] text-white shadow-sm'
+                          : 'text-[#14233F] hover:bg-[#EAF3FF]'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -908,431 +1528,1041 @@ export default function Bookings({
                   </div>
                 )}
 
-                {/* TAB 1: BASIC DETAILS */}
-                {modalTab === 'basic' && (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Select Customer *</label>
-                      <select
-                        required
-                        value={customerId}
-                        onChange={(e) => setCustomerId(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
-                      >
-                        <option value="">-- Choose Client Profile --</option>
-                        {customers.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.phone})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                {protectedDateNotice && (
+                  <div className="p-3 bg-[#EAF3FF] border border-[#B3D4FF] text-[#0B2450] text-xs font-semibold rounded-xl flex items-start gap-2">
+                    <Lock className="h-4 w-4 text-[#087BFF] shrink-0 mt-0.5" />
+                    <span>{protectedDateNotice}</span>
+                  </div>
+                )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* TAB 1: CUSTOMER DETAILS + BOOKING & DATE MANAGEMENT */}
+                {modalTab === 'customer_dates' && (
+                  <div className="space-y-5 max-h-[64vh] overflow-y-auto pr-1">
+                    {/* Section 1: Customer Details */}
+                    <section className="bg-[#F5F8FC] border border-[#E1EAF5] rounded-2xl p-4 space-y-3.5">
+                      <div className="flex items-center gap-2 pb-2 border-b border-[#E1EAF5]">
+                        <span className="p-1.5 rounded-lg bg-[#EAF3FF] text-[#087BFF]">
+                          <User className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <h4 className="text-sm font-extrabold text-[#071B3A]">1. Customer Details</h4>
+                          <p className="text-[11px] text-[#718096]">Select an existing customer to auto-fill contact info.</p>
+                        </div>
+                      </div>
+
+                      {/* Existing mandatory Select Customer field preserved as-is */}
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Business Unit *</label>
+                        <label className="block text-xs font-bold text-[#14233F] mb-1">Select Customer *</label>
                         <select
-                          value={jobType}
-                          onChange={(e) => setJobType(e.target.value as JobType)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
+                          required
+                          value={customerId}
+                          onChange={(e) => setCustomerId(e.target.value)}
+                          className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
                         >
-                          <option value="studio_shoot">Photo Studio Shoot</option>
-                          <option value="printing_press">Printing Press</option>
+                          <option value="">-- Choose Client Profile --</option>
+                          {customers.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} ({c.phone})
+                            </option>
+                          ))}
                         </select>
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Event Subtype / Job Title *</label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="e.g. Royal Wedding Shoot or Flex Printing 20x10"
-                          value={subType}
-                          onChange={(e) => setSubType(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
-                    </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Customer Name (Auto-fill)</label>
+                          <input
+                            type="text"
+                            readOnly
+                            value={selectedCustomer?.name || ''}
+                            placeholder="Select a customer above"
+                            className="w-full px-3 py-2.5 bg-[#EAF3FF]/50 border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] cursor-default"
+                          />
+                        </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Event Date *</label>
-                        <input
-                          type="date"
-                          required
-                          value={bookingDate}
-                          onChange={(e) => setBookingDate(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Mobile Number (Auto-fill)</label>
+                          <input
+                            type="text"
+                            readOnly
+                            value={selectedCustomer?.phone || ''}
+                            placeholder="Select a customer above"
+                            className="w-full px-3 py-2.5 bg-[#EAF3FF]/50 border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] tabular-nums cursor-default"
+                          />
+                        </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Delivery Target Date *</label>
-                        <input
-                          type="date"
-                          required
-                          value={deliveryDate}
-                          onChange={(e) => setDeliveryDate(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
-                    </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">
+                            Alternate Mobile Number <span className="text-[#718096] font-normal">(Optional)</span>
+                          </label>
+                          <input
+                            type="tel"
+                            placeholder="e.g. 9876543210"
+                            value={alternatePhone}
+                            onChange={(e) => setAlternatePhone(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Total Amount (₹) *</label>
-                        <input
-                          type="number"
-                          required
-                          min={0}
-                          value={totalAmount}
-                          onChange={(e) => setTotalAmount(Number(e.target.value))}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Business Unit *</label>
+                          <select
+                            value={jobType}
+                            onChange={(e) => setJobType(e.target.value as JobType)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            <option value="studio_shoot">Photo Studio Shoot</option>
+                            <option value="printing_press">Printing Press</option>
+                          </select>
+                        </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                          {hasRecordedPaymentsOnEdit ? 'Total Paid (₹) — Locked' : 'Advance Received (₹)'}
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={!hasRecordedPaymentsOnEdit && totalAmount > 0 ? totalAmount : undefined}
-                          value={advancePaid}
-                          readOnly={hasRecordedPaymentsOnEdit}
-                          disabled={hasRecordedPaymentsOnEdit}
-                          onChange={(e) => setAdvancePaid(Number(e.target.value))}
-                          className={`w-full px-3 py-2 border rounded-xl text-xs font-medium focus:outline-none ${
-                            hasRecordedPaymentsOnEdit
-                              ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
-                              : 'bg-slate-50 border-slate-200 focus:border-blue-500'
-                          }`}
-                        />
-                        {hasRecordedPaymentsOnEdit && (
-                          <p className="text-[10px] text-slate-500 mt-1">
-                            Payment history is preserved. Use <strong>Collect Payment</strong> to record new payments.
-                          </p>
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Event Subtype / Job Title *</label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Royal Wedding Shoot or Flex Printing 20x10"
+                            value={subType}
+                            onChange={(e) => setSubType(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Section 2: Booking & Date Management (12 independent dates) */}
+                    <section className="bg-white border border-[#E1EAF5] rounded-2xl p-4 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E1EAF5]">
+                        <div className="flex items-center gap-2">
+                          <span className="p-1.5 rounded-lg bg-[#EAF3FF] text-[#087BFF]">
+                            <CalendarDays className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <h4 className="text-sm font-extrabold text-[#071B3A]">2. Booking & Date Management</h4>
+                            <p className="text-[11px] text-[#718096]">
+                              All 12 dates are completely independent. Optional dates may stay blank.
+                            </p>
+                          </div>
+                        </div>
+                        {editingBooking && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0B2450] bg-[#EAF3FF] border border-[#D5E8FF] px-2.5 py-1 rounded-full">
+                            <Lock className="h-3 w-3 text-[#087BFF]" />
+                            Saved dates protected
+                          </span>
                         )}
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
-                        <select
-                          value={status}
-                          onChange={(e) => setStatus(e.target.value as BookingStatus)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="designing">Designing</option>
-                          <option value="printing">Printing</option>
-                          <option value="completed">Completed</option>
-                          <option value="delivered">Delivered</option>
-                          <option value="cancelled">Cancelled</option>
-                        </select>
-                      </div>
-                    </div>
+                      {(['Booking & Event', 'Shooting & Editing', 'Deliveries'] as const).map((group) => (
+                        <div key={group} className="space-y-2.5">
+                          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B2450]">
+                            {group}
+                          </p>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {SCHEDULE_DATE_FIELDS.filter((f) => f.group === group).map((field) => {
+                              const currentVal = scheduleDates[field.key] || '';
+                              const originalSaved = editingBooking ? savedDatesSnapshot[field.key] || '' : '';
+                              const isProtected = Boolean(originalSaved && !allowClearDateKeys[field.key] && !field.required);
+                              const wasCleared = Boolean(originalSaved && allowClearDateKeys[field.key] && !currentVal);
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Notes / Description</label>
-                      <textarea
-                        rows={2}
-                        placeholder="Additional internal notes..."
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-500"
-                      />
-                    </div>
+                              return (
+                                <div key={field.key} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <label className="text-xs font-bold text-[#14233F]">
+                                      {field.label}
+                                      {field.required ? ' *' : ''}
+                                    </label>
+                                    {isProtected && currentVal && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleExplicitClear(field.key)}
+                                        className="text-[10px] font-bold text-rose-600 hover:text-rose-700 underline"
+                                      >
+                                        Clear
+                                      </button>
+                                    )}
+                                    {wasCleared && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRestoreSavedDate(field.key)}
+                                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#087BFF] hover:underline"
+                                      >
+                                        <RotateCcw className="h-2.5 w-2.5" />
+                                        Restore ({originalSaved})
+                                      </button>
+                                    )}
+                                  </div>
+                                  <input
+                                    type="date"
+                                    required={field.required}
+                                    value={currentVal}
+                                    onChange={(e) => handleScheduleDateChange(field.key, e.target.value)}
+                                    className="w-full px-3 py-2 bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] tabular-nums focus:outline-none focus:bg-white focus:border-[#087BFF]"
+                                  />
+                                  {field.helper && (
+                                    <p className="text-[10px] text-[#718096]">{field.helper}</p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </section>
                   </div>
                 )}
 
-                {/* TAB 2: CUSTOMER REQUIREMENTS */}
-                {modalTab === 'requirements' && (
-                  <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Event Type</label>
-                        <select
-                          value={eventType}
-                          onChange={(e) => setEventType(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                {/* TAB 2: EVENT INFORMATION + WORK / SERVICE DETAILS */}
+                {modalTab === 'event_services' && (
+                  <div className="space-y-5 max-h-[64vh] overflow-y-auto pr-1">
+                    {/* Section 3: Event Information */}
+                    <section className="bg-[#F5F8FC] border border-[#E1EAF5] rounded-2xl p-4 space-y-3.5">
+                      <div className="flex items-center gap-2 pb-2 border-b border-[#E1EAF5]">
+                        <span className="p-1.5 rounded-lg bg-[#EAF3FF] text-[#087BFF]">
+                          <MapPin className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <h4 className="text-sm font-extrabold text-[#071B3A]">3. Event Information</h4>
+                          <p className="text-[11px] text-[#718096]">Event venue, timings, duration, and special client notes.</p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Event Name</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Sharma–Verma Wedding"
+                            value={eventName}
+                            onChange={(e) => setEventName(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Event Type</label>
+                          <select
+                            value={eventType}
+                            onChange={(e) => setEventType(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            {EVENT_TYPES.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Event Location</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Hotel Grand Resort, Civil Lines"
+                            value={venue}
+                            onChange={(e) => setVenue(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Number of Event Days</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={numberOfDays}
+                            onChange={(e) => setNumberOfDays(Math.max(1, Number(e.target.value) || 1))}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Complete Venue Address</label>
+                          <textarea
+                            rows={2}
+                            placeholder="Full street address, landmark, city, pincode..."
+                            value={venueAddress}
+                            onChange={(e) => setVenueAddress(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Event Start Time</label>
+                          <input
+                            type="time"
+                            value={eventStartTime}
+                            onChange={(e) => setEventStartTime(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                          {!eventStartTime && eventTime && editingBooking && (
+                            <p className="text-[10px] text-[#718096] mt-0.5">Saved time: {eventTime}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Event End Time</label>
+                          <input
+                            type="time"
+                            value={eventEndTime}
+                            onChange={(e) => setEventEndTime(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Special Instructions</label>
+                          <textarea
+                            rows={2}
+                            placeholder="Client preferences, shot list reminders, tone, etc."
+                            value={specialInstructions}
+                            onChange={(e) => setSpecialInstructions(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Section 4: Work / Service Details (Multi-row Builder) */}
+                    <section className="bg-white border border-[#E1EAF5] rounded-2xl p-4 space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E1EAF5]">
+                        <div className="flex items-center gap-2">
+                          <span className="p-1.5 rounded-lg bg-[#EAF3FF] text-[#087BFF]">
+                            <Briefcase className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <h4 className="text-sm font-extrabold text-[#071B3A]">4. Work / Service Details</h4>
+                            <p className="text-[11px] text-[#718096]">Add multiple services with individual work & delivery dates.</p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleAddServiceRow}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#087BFF] hover:bg-[#0663D1] text-white text-xs font-bold rounded-xl transition"
                         >
-                          {EVENT_TYPES.map(t => (
-                            <option key={t} value={t}>{t}</option>
-                          ))}
-                        </select>
+                          <Plus className="h-3.5 w-3.5" />
+                          Add Service
+                        </button>
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Event Time</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. 10:00 AM"
-                          value={eventTime}
-                          onChange={(e) => setEventTime(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                        />
-                      </div>
-                    </div>
+                      {serviceItems.length === 0 ? (
+                        <div className="bg-[#F5F8FC] border border-dashed border-[#CBD8EB] rounded-2xl p-5 text-center space-y-2">
+                          <p className="text-xs font-semibold text-[#718096]">
+                            No services added yet. Add Photography, Videography, Cinematic Video, Album, Drone, or custom services.
+                          </p>
+                          <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+                            {SERVICE_PRESETS.slice(0, 6).map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() =>
+                                  setServiceItems((prev) => [
+                                    ...prev,
+                                    { ...createEmptyServiceItem(), serviceName: preset },
+                                  ])
+                                }
+                                className="px-2.5 py-1 bg-white border border-[#E1EAF5] hover:border-[#087BFF] hover:text-[#087BFF] rounded-lg text-[11px] font-bold text-[#14233F] transition"
+                              >
+                                + {preset}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {serviceItems.map((row, idx) => {
+                            const isPreset = SERVICE_PRESETS.includes(
+                              row.serviceName as (typeof SERVICE_PRESETS)[number]
+                            );
+                            const selectVal = isPreset ? row.serviceName : 'Other Custom Services';
+                            const lineTotal = roundCurrency(
+                              (Number(row.quantity) || 0) * (Number(row.price) || 0)
+                            );
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Venue Location</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Hotel Grand Resort, Civil Lines"
-                        value={venue}
-                        onChange={(e) => setVenue(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                      />
-                    </div>
+                            return (
+                              <div
+                                key={row.id}
+                                className="bg-[#F5F8FC] border border-[#E1EAF5] rounded-2xl p-3.5 space-y-3"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-extrabold text-[#0B2450] uppercase tracking-wider">
+                                    Service #{idx + 1}
+                                  </span>
+                                  <div className="flex items-center gap-3">
+                                    <span className="text-xs font-black text-[#071B3A] tabular-nums">
+                                      {formatInrAmount(lineTotal)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveServiceRow(row.id)}
+                                      className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                                      title="Remove service"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Number of Days</label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={numberOfDays}
-                          onChange={(e) => setNumberOfDays(Number(e.target.value))}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                        />
-                      </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Service Type
+                                    </label>
+                                    <select
+                                      value={selectVal}
+                                      onChange={(e) => {
+                                        const chosen = e.target.value;
+                                        handleUpdateServiceRow(row.id, {
+                                          serviceName:
+                                            chosen === 'Other Custom Services' ? '' : chosen,
+                                        });
+                                      }}
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                                    >
+                                      {SERVICE_PRESETS.map((preset) => (
+                                        <option key={preset} value={preset}>
+                                          {preset}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Cameras Required</label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={numberOfCameras}
-                          onChange={(e) => setNumberOfCameras(Number(e.target.value))}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                        />
-                      </div>
-                    </div>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Service Name *
+                                    </label>
+                                    <input
+                                      type="text"
+                                      placeholder="Enter service name"
+                                      value={row.serviceName}
+                                      onChange={(e) =>
+                                        handleUpdateServiceRow(row.id, {
+                                          serviceName: e.target.value,
+                                        })
+                                      }
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                                    />
+                                  </div>
 
-                    {/* Requirements Toggles */}
-                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                        Equipment & Deliverable Requirements
-                      </span>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Quantity
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      value={row.quantity}
+                                      onChange={(e) =>
+                                        handleUpdateServiceRow(row.id, {
+                                          quantity: Math.max(1, Number(e.target.value) || 1),
+                                        })
+                                      }
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                                    />
+                                  </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-semibold text-slate-700">
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={droneRequired} onChange={(e) => setDroneRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>🛸 Drone Needed</span>
-                        </label>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Price (₹)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={row.price}
+                                      onChange={(e) =>
+                                        handleUpdateServiceRow(row.id, {
+                                          price: Math.max(0, Number(e.target.value) || 0),
+                                        })
+                                      }
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                                    />
+                                  </div>
 
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={ledWallRequired} onChange={(e) => setLedWallRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>📺 LED Wall</span>
-                        </label>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Work Start Date
+                                    </label>
+                                    <input
+                                      type="date"
+                                      value={row.workStartDate || ''}
+                                      onChange={(e) =>
+                                        handleUpdateServiceRow(row.id, {
+                                          workStartDate: e.target.value,
+                                        })
+                                      }
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                                    />
+                                  </div>
 
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={craneRequired} onChange={(e) => setCraneRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>🏗️ Crane Needed</span>
-                        </label>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Expected Completion Date
+                                    </label>
+                                    <input
+                                      type="date"
+                                      value={row.expectedCompletionDate || ''}
+                                      onChange={(e) =>
+                                        handleUpdateServiceRow(row.id, {
+                                          expectedCompletionDate: e.target.value,
+                                        })
+                                      }
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                                    />
+                                  </div>
 
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={liveStreamingRequired} onChange={(e) => setLiveStreamingRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>📡 Live Stream</span>
-                        </label>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Delivery Date
+                                    </label>
+                                    <input
+                                      type="date"
+                                      value={row.deliveryDate || ''}
+                                      onChange={(e) =>
+                                        handleUpdateServiceRow(row.id, {
+                                          deliveryDate: e.target.value,
+                                        })
+                                      }
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                                    />
+                                  </div>
 
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={photoEditingRequired} onChange={(e) => setPhotoEditingRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>🎨 Photo Editing</span>
-                        </label>
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-[#14233F] mb-1">
+                                      Work Notes
+                                    </label>
+                                    <input
+                                      type="text"
+                                      placeholder="Deliverable specs or remarks..."
+                                      value={row.workNotes || ''}
+                                      onChange={(e) =>
+                                        handleUpdateServiceRow(row.id, {
+                                          workNotes: e.target.value,
+                                        })
+                                      }
+                                      className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
 
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={albumDesignRequired} onChange={(e) => setAlbumDesignRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>📐 Album Design</span>
-                        </label>
-
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={albumPrintingRequired} onChange={(e) => setAlbumPrintingRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>📖 Album Print</span>
-                        </label>
-
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={videoEditingRequired} onChange={(e) => setVideoEditingRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>🎬 Video Editing</span>
-                        </label>
-
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input type="checkbox" checked={highlightReelRequired} onChange={(e) => setHighlightReelRequired(e.target.checked)} className="rounded text-blue-600" />
-                          <span>✨ Highlight Reel</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Special Client Instructions</label>
-                      <textarea
-                        rows={2}
-                        placeholder="Client requested vintage cinematic tone..."
-                        value={specialInstructions}
-                        onChange={(e) => setSpecialInstructions(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                      />
-                    </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#EAF3FF] border border-[#D5E8FF] rounded-xl px-4 py-2.5">
+                            <span className="text-xs font-bold text-[#0B2450]">
+                              Services Subtotal:{' '}
+                              <strong className="text-[#071B3A] text-sm tabular-nums">
+                                {formatInrAmount(servicesSubtotal)}
+                              </strong>
+                            </span>
+                            {servicesSubtotal > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setTotalAmount(servicesSubtotal)}
+                                className="px-3 py-1.5 bg-[#087BFF] hover:bg-[#0663D1] text-white text-xs font-bold rounded-lg transition"
+                              >
+                                Apply to Total Amount
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </section>
                   </div>
                 )}
 
-                {/* TAB 3: TEAM & STAFF ASSIGNMENT */}
+                {/* TAB 3: PAYMENT DETAILS */}
+                {modalTab === 'payment' && (
+                  <div className="space-y-4 max-h-[64vh] overflow-y-auto pr-1">
+                    <section className="bg-[#F5F8FC] border border-[#E1EAF5] rounded-2xl p-4 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E1EAF5]">
+                        <div className="flex items-center gap-2">
+                          <span className="p-1.5 rounded-lg bg-[#EAF3FF] text-[#087BFF]">
+                            <CreditCard className="h-4 w-4" />
+                          </span>
+                          <div>
+                            <h4 className="text-sm font-extrabold text-[#071B3A]">5. Payment Details</h4>
+                            <p className="text-[11px] text-[#718096]">Configure order pricing, discount, GST, and advance received.</p>
+                          </div>
+                        </div>
+                        {servicesSubtotal > 0 && servicesSubtotal !== totalAmount && (
+                          <button
+                            type="button"
+                            onClick={() => setTotalAmount(servicesSubtotal)}
+                            className="px-3 py-1.5 bg-white border border-[#B3D4FF] text-[#087BFF] hover:bg-[#EAF3FF] text-[11px] font-bold rounded-lg transition"
+                          >
+                            Use Services Total ({formatInrAmount(servicesSubtotal)})
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Total Amount (₹) *</label>
+                          <input
+                            type="number"
+                            required
+                            min={0}
+                            value={totalAmount}
+                            onChange={(e) => setTotalAmount(Math.max(0, Number(e.target.value) || 0))}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Discount (₹)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={discountAmount}
+                            onChange={(e) => setDiscountAmount(Math.max(0, Number(e.target.value) || 0))}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">GST (%)</label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step="0.5"
+                              value={gstRate}
+                              onChange={(e) => setGstRate(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                              className="w-24 px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                            />
+                            <div className="flex flex-wrap gap-1">
+                              {GST_RATE_PRESETS.map((rate) => (
+                                <button
+                                  key={rate}
+                                  type="button"
+                                  onClick={() => setGstRate(rate)}
+                                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                                    gstRate === rate
+                                      ? 'bg-[#087BFF] text-white border-[#087BFF]'
+                                      : 'bg-white text-[#14233F] border-[#E1EAF5] hover:bg-[#EAF3FF]'
+                                  }`}
+                                >
+                                  {rate}%
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">
+                            {hasRecordedPaymentsOnEdit ? 'Total Paid (₹) — Locked' : 'Advance Received (₹)'}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={!hasRecordedPaymentsOnEdit && pricingSummary.finalTotal > 0 ? pricingSummary.finalTotal : undefined}
+                            value={advancePaid}
+                            readOnly={hasRecordedPaymentsOnEdit}
+                            disabled={hasRecordedPaymentsOnEdit}
+                            onChange={(e) => setAdvancePaid(Math.max(0, Number(e.target.value) || 0))}
+                            className={`w-full px-3 py-2.5 border rounded-xl text-xs font-semibold tabular-nums focus:outline-none ${
+                              hasRecordedPaymentsOnEdit
+                                ? 'bg-slate-100 border-[#E1EAF5] text-[#718096] cursor-not-allowed'
+                                : 'bg-white border-[#E1EAF5] text-[#14233F] focus:border-[#087BFF]'
+                            }`}
+                          />
+                          {hasRecordedPaymentsOnEdit && (
+                            <p className="text-[10px] text-[#718096] mt-1">
+                              Payment history is preserved. Use <strong>Collect Payment</strong> to record new payments.
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Payment Date</label>
+                          <input
+                            type="date"
+                            value={paymentDate}
+                            onChange={(e) => setPaymentDate(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Payment Mode</label>
+                          <select
+                            value={paymentMode}
+                            onChange={(e) => setPaymentMode(e.target.value as PaymentMethod)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            {PAYMENT_MODE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Order Status</label>
+                          <select
+                            value={status}
+                            onChange={(e) => setStatus(e.target.value as BookingStatus)}
+                            className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl text-xs font-semibold text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="designing">Designing</option>
+                            <option value="printing">Printing</option>
+                            <option value="completed">Completed</option>
+                            <option value="delivered">Delivered</option>
+                            <option value="cancelled">Cancelled</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Remaining Due Amount</label>
+                          <div className="w-full px-3 py-2.5 bg-white border border-[#E1EAF5] rounded-xl flex items-center justify-between">
+                            <span className="text-[11px] font-semibold text-[#718096]">Auto-calculated</span>
+                            <span className={`text-sm font-black tabular-nums ${pricingSummary.remainingDue > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                              {formatInrAmount(pricingSummary.remainingDue)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Live Calculation Breakdown Card */}
+                      <div className="bg-white border border-[#D5E8FF] rounded-2xl p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-[#718096]">Base Total</p>
+                          <p className="font-bold text-[#14233F] tabular-nums mt-0.5">{formatInrAmount(pricingSummary.baseAmount)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-[#718096]">Discount</p>
+                          <p className="font-bold text-emerald-600 tabular-nums mt-0.5">-{formatInrAmount(pricingSummary.discountAmount)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-[#718096]">GST ({pricingSummary.gstRate}%)</p>
+                          <p className="font-bold text-[#0B2450] tabular-nums mt-0.5">+{formatInrAmount(pricingSummary.gstAmount)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase text-[#087BFF]">Final Payable</p>
+                          <p className="font-black text-[#071B3A] text-sm tabular-nums mt-0.5">{formatInrAmount(pricingSummary.finalTotal)}</p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Description / Job Summary</label>
+                          <textarea
+                            rows={2}
+                            placeholder="Order description..."
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Internal Payment / Booking Notes</label>
+                          <textarea
+                            rows={2}
+                            placeholder="Additional internal notes..."
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                )}
+
+                {/* TAB 4: EQUIPMENT & TEAM ASSIGNMENT */}
                 {modalTab === 'assignment' && (
-                  <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Assign Team</label>
-                      <select
-                        value={selectedTeamId}
-                        onChange={(e) => setSelectedTeamId(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                      >
-                        <option value="">-- Select Team --</option>
-                        {teams.map(t => (
-                          <option key={t.id} value={t.id}>{t.name} ({t.availability})</option>
-                        ))}
-                      </select>
-                    </div>
+                  <div className="space-y-4 max-h-[64vh] overflow-y-auto pr-1">
+                    {/* Equipment & Deliverable Requirements */}
+                    <section className="bg-[#F5F8FC] p-4 rounded-2xl border border-[#E1EAF5] space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B2450]">
+                          Equipment & Deliverable Requirements
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <label className="text-xs font-bold text-[#14233F]">Cameras Required:</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={numberOfCameras}
+                            onChange={(e) => setNumberOfCameras(Math.max(1, Number(e.target.value) || 1))}
+                            className="w-16 px-2.5 py-1 bg-white border border-[#E1EAF5] rounded-lg text-xs font-bold text-[#14233F] tabular-nums focus:outline-none focus:border-[#087BFF]"
+                          />
+                        </div>
+                      </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-semibold text-[#14233F]">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={droneRequired} onChange={(e) => setDroneRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Drone Needed</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={ledWallRequired} onChange={(e) => setLedWallRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>LED Wall</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={craneRequired} onChange={(e) => setCraneRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Crane Needed</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={liveStreamingRequired} onChange={(e) => setLiveStreamingRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Live Stream</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={photoEditingRequired} onChange={(e) => setPhotoEditingRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Photo Editing</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={albumDesignRequired} onChange={(e) => setAlbumDesignRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Album Design</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={albumPrintingRequired} onChange={(e) => setAlbumPrintingRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Album Print</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={videoEditingRequired} onChange={(e) => setVideoEditingRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Video Editing</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input type="checkbox" checked={highlightReelRequired} onChange={(e) => setHighlightReelRequired(e.target.checked)} className="rounded text-[#087BFF]" />
+                          <span>Highlight Reel</span>
+                        </label>
+                      </div>
+                    </section>
+
+                    <div className="bg-white border border-[#E1EAF5] rounded-2xl p-4 space-y-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Team Leader</label>
+                        <label className="block text-xs font-bold text-[#14233F] mb-1">Assign Team</label>
                         <select
-                          value={assignedLeaderId}
-                          onChange={(e) => setAssignedLeaderId(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+                          value={selectedTeamId}
+                          onChange={(e) => setSelectedTeamId(e.target.value)}
+                          className="w-full px-3 py-2.5 bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
                         >
-                          <option value="">Select Team Leader</option>
-                          {employees.map(e => (
-                            <option key={e.id} value={e.id}>{e.name} ({e.role})</option>
+                          <option value="">-- Select Team --</option>
+                          {teams.map(t => (
+                            <option key={t.id} value={t.id}>{t.name} ({t.availability})</option>
                           ))}
                         </select>
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Drone Pilot</label>
-                        <select
-                          value={assignedDroneOperatorId}
-                          onChange={(e) => setAssignedDroneOperatorId(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                        >
-                          <option value="">Select Drone Operator</option>
-                          {employees.filter(e => e.role === 'drone_operator' || e.role === 'photographer').map(e => (
-                            <option key={e.id} value={e.id}>{e.name}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Team Leader</label>
+                          <select
+                            value={assignedLeaderId}
+                            onChange={(e) => setAssignedLeaderId(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            <option value="">Select Team Leader</option>
+                            {employees.map(e => (
+                              <option key={e.id} value={e.id}>{e.name} ({e.role})</option>
+                            ))}
+                          </select>
+                        </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Assigned Photographers</label>
-                      <div className="max-h-28 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-slate-50 space-y-1">
-                        {employees.filter(e => e.role === 'photographer').map(emp => {
-                          const isChecked = assignedPhotographerIds.includes(emp.id);
-                          return (
-                            <label key={emp.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={(e) => {
-                                  if (e.target.checked) setAssignedPhotographerIds([...assignedPhotographerIds, emp.id]);
-                                  else setAssignedPhotographerIds(assignedPhotographerIds.filter(id => id !== emp.id));
-                                }}
-                                className="rounded text-blue-600"
-                              />
-                              <span>{emp.name}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Assigned Cinematographers</label>
-                      <div className="max-h-28 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-slate-50 space-y-1">
-                        {employees.filter(e => e.role === 'cinematographer').map(emp => {
-                          const isChecked = assignedCinematographerIds.includes(emp.id);
-                          return (
-                            <label key={emp.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={(e) => {
-                                  if (e.target.checked) setAssignedCinematographerIds([...assignedCinematographerIds, emp.id]);
-                                  else setAssignedCinematographerIds(assignedCinematographerIds.filter(id => id !== emp.id));
-                                }}
-                                className="rounded text-blue-600"
-                              />
-                              <span>{emp.name}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Video Editor</label>
-                        <select
-                          value={assignedVideoEditorId}
-                          onChange={(e) => setAssignedVideoEditorId(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                        >
-                          <option value="">Select Video Editor</option>
-                          {employees.filter(e => e.role === 'video_editor').map(e => (
-                            <option key={e.id} value={e.id}>{e.name}</option>
-                          ))}
-                        </select>
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Drone Pilot</label>
+                          <select
+                            value={assignedDroneOperatorId}
+                            onChange={(e) => setAssignedDroneOperatorId(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            <option value="">Select Drone Operator</option>
+                            {employees.filter(e => e.role === 'drone_operator' || e.role === 'photographer').map(e => (
+                              <option key={e.id} value={e.id}>{e.name}</option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Album Designer</label>
-                        <select
-                          value={assignedAlbumDesignerId}
-                          onChange={(e) => setAssignedAlbumDesignerId(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
-                        >
-                          <option value="">Select Album Designer</option>
-                          {employees.filter(e => e.role === 'album_designer' || e.role === 'photo_editor').map(e => (
-                            <option key={e.id} value={e.id}>{e.name}</option>
-                          ))}
-                        </select>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Assigned Photographers</label>
+                          <div className="max-h-28 overflow-y-auto border border-[#E1EAF5] rounded-xl p-2.5 bg-[#F5F8FC] space-y-1.5">
+                            {employees.filter(e => e.role === 'photographer').length === 0 ? (
+                              <p className="text-[11px] text-[#718096]">No photographers found.</p>
+                            ) : (
+                              employees.filter(e => e.role === 'photographer').map(emp => {
+                                const isChecked = assignedPhotographerIds.includes(emp.id);
+                                return (
+                                  <label key={emp.id} className="flex items-center gap-2 text-xs text-[#14233F] cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={(e) => {
+                                        if (e.target.checked) setAssignedPhotographerIds([...assignedPhotographerIds, emp.id]);
+                                        else setAssignedPhotographerIds(assignedPhotographerIds.filter(id => id !== emp.id));
+                                      }}
+                                      className="rounded text-[#087BFF]"
+                                    />
+                                    <span>{emp.name}</span>
+                                  </label>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Assigned Cinematographers</label>
+                          <div className="max-h-28 overflow-y-auto border border-[#E1EAF5] rounded-xl p-2.5 bg-[#F5F8FC] space-y-1.5">
+                            {employees.filter(e => e.role === 'cinematographer').length === 0 ? (
+                              <p className="text-[11px] text-[#718096]">No cinematographers found.</p>
+                            ) : (
+                              employees.filter(e => e.role === 'cinematographer').map(emp => {
+                                const isChecked = assignedCinematographerIds.includes(emp.id);
+                                return (
+                                  <label key={emp.id} className="flex items-center gap-2 text-xs text-[#14233F] cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={(e) => {
+                                        if (e.target.checked) setAssignedCinematographerIds([...assignedCinematographerIds, emp.id]);
+                                        else setAssignedCinematographerIds(assignedCinematographerIds.filter(id => id !== emp.id));
+                                      }}
+                                      className="rounded text-[#087BFF]"
+                                    />
+                                    <span>{emp.name}</span>
+                                  </label>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Video Editor</label>
+                          <select
+                            value={assignedVideoEditorId}
+                            onChange={(e) => setAssignedVideoEditorId(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            <option value="">Select Video Editor</option>
+                            {employees.filter(e => e.role === 'video_editor').map(e => (
+                              <option key={e.id} value={e.id}>{e.name}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-[#14233F] mb-1">Album Designer</label>
+                          <select
+                            value={assignedAlbumDesignerId}
+                            onChange={(e) => setAssignedAlbumDesignerId(e.target.value)}
+                            className="w-full px-3 py-2.5 bg-[#F5F8FC] border border-[#E1EAF5] rounded-xl text-xs font-medium text-[#14233F] focus:outline-none focus:border-[#087BFF]"
+                          >
+                            <option value="">Select Album Designer</option>
+                            {employees.filter(e => e.role === 'album_designer' || e.role === 'photo_editor').map(e => (
+                              <option key={e.id} value={e.id}>{e.name}</option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* TAB 2: PROGRAM / EVENT DETAILS (MULTIPLE PROGRAMS) */}
+                {modalTab === 'programs' && (
+                  <div className="max-h-[64vh] overflow-y-auto pr-1">
+                    <BookingProgramsSection
+                      programs={programs}
+                      onChange={setPrograms}
+                    />
+                  </div>
+                )}
+
+                {/* TAB 3: DETAILED CUSTOMER REQUIREMENTS */}
+                {modalTab === 'requirements' && (
+                  <div className="max-h-[64vh] overflow-y-auto pr-1">
+                    <BookingRequirementsSection
+                      requirements={detailedRequirements}
+                      internalStudioNotes={internalStudioNotes}
+                      studioId={
+                        studioProfile?.id ||
+                        studioProfile?.uid ||
+                        studioProfile?.studioId ||
+                        'default'
+                      }
+                      onChange={setDetailedRequirements}
+                      onInternalNotesChange={setInternalStudioNotes}
+                    />
+                  </div>
+                )}
+
+                {/* TAB 7: FINAL CUSTOMER REQUIREMENT SUMMARY */}
+                {modalTab === 'summary' && (
+                  <div className="max-h-[64vh] overflow-y-auto pr-1">
+                    <BookingSummarySection
+                      programs={programs}
+                      requirements={detailedRequirements}
+                      specialInstructions={specialInstructions}
+                      internalStudioNotes={internalStudioNotes}
+                    />
                   </div>
                 )}
 
                 {/* Footer Buttons */}
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                  {modalTab !== 'basic' ? (
-                    <button
-                      type="button"
-                      onClick={() => setModalTab(modalTab === 'assignment' ? 'requirements' : 'basic')}
-                      className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
-                    >
-                      ← Back
-                    </button>
-                  ) : <div />}
+                <div className="pt-4 border-t border-[#E1EAF5] flex flex-wrap items-center justify-between gap-2">
+                  {(() => {
+                    const tabOrder: ModalTabId[] = [
+                      'customer_dates',
+                      'programs',
+                      'requirements',
+                      'event_services',
+                      'payment',
+                      'assignment',
+                      'summary',
+                    ];
+                    const currentIdx = tabOrder.indexOf(modalTab);
+                    const prevTab = currentIdx > 0 ? tabOrder[currentIdx - 1] : null;
+                    const nextTab =
+                      currentIdx >= 0 && currentIdx < tabOrder.length - 1
+                        ? tabOrder[currentIdx + 1]
+                        : null;
 
-                  <div className="flex items-center gap-2">
-                    {modalTab !== 'assignment' ? (
-                      <button
-                        type="button"
-                        onClick={() => setModalTab(modalTab === 'basic' ? 'requirements' : 'assignment')}
-                        className="px-4 py-2 text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-xl"
-                      >
-                        Next Step →
-                      </button>
-                    ) : null}
+                    return (
+                      <>
+                        {prevTab ? (
+                          <button
+                            type="button"
+                            onClick={() => setModalTab(prevTab)}
+                            className="px-4 py-2.5 text-xs font-bold text-[#071B3A] bg-white border border-[#E1EAF5] hover:bg-[#EAF3FF] rounded-xl transition"
+                          >
+                            ← Back
+                          </button>
+                        ) : (
+                          <div />
+                        )}
 
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="px-5 py-2.5 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition"
-                    >
-                      {isSubmitting ? 'Saving Order...' : editingBooking ? 'Update Order' : 'Save Order'}
-                    </button>
-                  </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {nextTab && (
+                            <button
+                              type="button"
+                              onClick={() => setModalTab(nextTab)}
+                              className="px-4 py-2.5 text-xs font-bold text-[#087BFF] bg-[#EAF3FF] border border-[#B3D4FF] hover:bg-[#D5E8FF] rounded-xl transition"
+                            >
+                              {nextTab === 'summary' ? 'Review Summary →' : 'Next Step →'}
+                            </button>
+                          )}
+
+                          <button
+                            type="submit"
+                            disabled={isSubmitting}
+                            className="px-5 py-2.5 bg-[#087BFF] text-white text-xs font-bold rounded-xl hover:bg-[#0663D1] disabled:opacity-60 transition shadow-sm"
+                          >
+                            {isSubmitting
+                              ? 'Saving Order...'
+                              : editingBooking
+                              ? 'Update Order'
+                              : 'Save Order'}
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </form>
             </motion.div>

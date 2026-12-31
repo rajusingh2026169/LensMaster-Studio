@@ -431,7 +431,7 @@ ${studioData.upi ? `💳 *UPI Payment:* ${studioData.upi}\n` : ''}${studioData.m
                       const statusBadgeColor =
                         statusLabel === 'Delivered' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
                         statusLabel === 'Ready' ? 'bg-blue-100 text-blue-800 border-blue-300' :
-                        statusLabel === 'Printing' ? 'bg-purple-100 text-purple-800 border-purple-300' :
+                        statusLabel === 'Printing' ? 'bg-blue-100 text-blue-800 border-blue-300' :
                         statusLabel === 'Editing' ? 'bg-amber-100 text-amber-800 border-amber-300' :
                         'bg-slate-100 text-slate-800 border-slate-300';
 
@@ -456,7 +456,7 @@ ${studioData.upi ? `💳 *UPI Payment:* ${studioData.upi}\n` : ''}${studioData.m
                           <td className="p-3.5">
                             <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
                               b.jobType === 'printing_press' 
-                                ? 'bg-purple-100 text-purple-700' 
+                                ? 'bg-blue-100 text-blue-700' 
                                 : 'bg-blue-100 text-blue-700'
                             }`}>
                               {b.jobType === 'printing_press' ? 'Printing Press' : 'Studio Shoot'}

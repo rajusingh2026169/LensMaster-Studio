@@ -407,7 +407,7 @@ export default function OrderTrackingModal({
             {/* Stage 2: Editing & Design */}
             <div className="flex items-center justify-between bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
               <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-purple-50 text-purple-600 font-bold">
+                <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 font-bold">
                   <Video className="h-5 w-5" />
                 </div>
                 <div>

@@ -412,7 +412,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
         </div>
         <button
           onClick={handleOpenCreate}
-          className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] px-5 py-3 text-sm font-bold text-white shadow-[0_4px_20px_rgba(37,99,235,0.15)] hover:shadow-[0_4px_25px_rgba(37,99,235,0.25)] hover:scale-[1.02] active:scale-95 transition-all duration-150"
+          className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#087BFF] to-[#3D98FF] hover:from-[#0663D1] hover:to-[#087BFF] px-5 py-3 text-sm font-bold text-white shadow-[0_4px_20px_rgba(37,99,235,0.15)] hover:shadow-[0_4px_25px_rgba(37,99,235,0.25)] hover:scale-[1.02] active:scale-95 transition-all duration-150"
           id="btn-add-invoice"
         >
           <Plus className="mr-2 h-4 w-4" />
@@ -705,7 +705,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                       required
                       value={bookingId}
                       onChange={(e) => handleBookingChange(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                       id="select-booking-dropdown"
                     >
                       <option value="">-- Choose Job Log to Bill --</option>
@@ -724,7 +724,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                       required
                       value={invoiceDate}
                       onChange={(e) => setInvoiceDate(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                     />
                   </div>
 
@@ -734,7 +734,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                       type="date"
                       value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                     />
                   </div>
                 </div>
@@ -763,7 +763,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                             placeholder="Description of goods/service"
                             value={item.description}
                             onChange={(e) => handleItemFieldChange(idx, 'description', e.target.value)}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 font-medium focus:border-[#2563EB] focus:ring-3 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 font-medium focus:border-[#087BFF] focus:ring-3 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                           />
                         </div>
                         {/* Rate */}
@@ -775,7 +775,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                             placeholder="Rate (₹)"
                             value={item.rate || ''}
                             onChange={(e) => handleItemFieldChange(idx, 'rate', e.target.value)}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 font-bold focus:border-[#2563EB] focus:ring-3 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 font-bold focus:border-[#087BFF] focus:ring-3 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                           />
                         </div>
                         {/* Qty */}
@@ -787,7 +787,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                             placeholder="Qty"
                             value={item.qty || ''}
                             onChange={(e) => handleItemFieldChange(idx, 'qty', e.target.value)}
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 font-bold focus:border-[#2563EB] focus:ring-3 focus:ring-blue-500/10 focus:outline-none text-center transition-all duration-150"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 font-bold focus:border-[#087BFF] focus:ring-3 focus:ring-blue-500/10 focus:outline-none text-center transition-all duration-150"
                           />
                         </div>
                         {/* Row Total (read-only) */}
@@ -828,7 +828,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                     <select
                       value={taxPercent}
                       onChange={(e) => setTaxPercent(parseInt(e.target.value) || 0)}
-                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                     >
                       <option value="0">No GST (0%)</option>
                       <option value="5">GST @ 5%</option>
@@ -840,7 +840,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                 </div>
 
                 {/* Calculations preview box */}
-                <div className="bg-[#2563EB]/5 p-4.5 rounded-2xl border border-blue-100/70 space-y-2 text-sm text-slate-600 shadow-2xs">
+                <div className="bg-[#087BFF]/5 p-4.5 rounded-2xl border border-blue-100/70 space-y-2 text-sm text-slate-600 shadow-2xs">
                   <div className="flex justify-between font-medium">
                     <span>Invoiced Subtotal:</span>
                     <span className="font-extrabold text-slate-900">₹{calculations.subtotal.toLocaleString('en-IN')}</span>
@@ -888,7 +888,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                     <select
                       value={paymentStatus}
                       onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
-                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                     >
                       <option value="unpaid">Unpaid</option>
                       <option value="partially_paid">Partially Paid</option>
@@ -903,7 +903,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                       disabled={paymentStatus === 'unpaid'}
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-800 font-bold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none disabled:opacity-50 transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm text-slate-800 font-bold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none disabled:opacity-50 transition-all duration-150"
                     >
                       <option value="upi">UPI (GPay/PhonePe)</option>
                       <option value="cash">Cash Handover</option>
@@ -922,7 +922,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                       value={paymentTerms}
                       onChange={(e) => setPaymentTerms(e.target.value)}
                       placeholder="e.g. Due on Delivery, Net 7 Days"
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 font-semibold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 font-semibold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -932,7 +932,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Optional note for client"
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 font-semibold focus:border-[#2563EB] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 font-semibold focus:border-[#087BFF] focus:ring-4 focus:ring-blue-500/10 focus:outline-none transition-all duration-150"
                     />
                   </div>
                 </div>
@@ -952,7 +952,7 @@ ${upi ? `💳 *Pay via UPI:* ${upi}\n` : ''}${mobile ? `📞 *Call:* ${mobile}\n
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="rounded-xl bg-gradient-to-r from-[#2563EB] to-[#3B82F6] hover:from-[#1D4ED8] hover:to-[#2563EB] px-5 py-2.5 text-sm font-bold text-white hover:shadow-md hover:shadow-blue-500/10 active:scale-95 disabled:opacity-50 transition-all duration-150"
+                    className="rounded-xl bg-gradient-to-r from-[#087BFF] to-[#3D98FF] hover:from-[#0663D1] hover:to-[#087BFF] px-5 py-2.5 text-sm font-bold text-white hover:shadow-md hover:shadow-blue-500/10 active:scale-95 disabled:opacity-50 transition-all duration-150"
                   >
                     {isSubmitting ? 'Saving...' : 'Save Invoice'}
                   </button>

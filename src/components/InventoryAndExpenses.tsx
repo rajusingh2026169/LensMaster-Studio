@@ -108,7 +108,7 @@ export default function InventoryAndExpenses({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-600 to-[#1e164d] text-white flex items-center justify-center shadow-xs">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#087BFF] to-[#0B2450] text-white flex items-center justify-center shadow-xs">
                 <Layers className="h-5 w-5" />
               </div>
               <div>

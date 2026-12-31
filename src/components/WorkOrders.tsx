@@ -260,7 +260,7 @@ export default function WorkOrders({ orders }: WorkOrdersProps) {
                   {/* Video & Photo Editing Progress */}
                   <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-1.5">
                     <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                      <Edit3 className="h-4 w-4 text-purple-600" />
+                      <Edit3 className="h-4 w-4 text-blue-600" />
                       <span>Editing & Grading</span>
                     </div>
                     <select

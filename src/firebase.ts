@@ -213,6 +213,63 @@ export const uploadPlatformQrImage = async (file: File): Promise<string> => {
   return await compressImageFile(file, 720, 0.85);
 };
 
+export const uploadBookingReferenceFile = async (
+  studioId: string,
+  file: File
+): Promise<{ url: string; fileName: string; fileType: string; sizeBytes: number }> => {
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error('Only PNG, JPG, WEBP images or PDF files are supported.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Reference file must be 5 MB or smaller.');
+  }
+
+  const safeStudio = (studioId || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const storagePath = `booking_references/${safeStudio}/${Date.now()}_${safeName}`;
+
+  if (storage) {
+    try {
+      const storageRef = ref(storage, storagePath);
+      await uploadBytes(storageRef, file, { contentType: file.type });
+      const downloadUrl = await getDownloadURL(storageRef);
+      return {
+        url: downloadUrl,
+        fileName: file.name,
+        fileType: file.type,
+        sizeBytes: file.size,
+      };
+    } catch (storageErr) {
+      console.warn('Storage upload unavailable for reference file, falling back to compressed inline asset:', storageErr);
+    }
+  }
+
+  if (file.type.startsWith('image/')) {
+    const compressed = await compressImageFile(file, 880, 0.68);
+    if (compressed.length > 350 * 1024) {
+      throw new Error('Compressed image is still too large to store inline. Please upload a smaller image.');
+    }
+    return {
+      url: compressed,
+      fileName: file.name,
+      fileType: 'image/jpeg',
+      sizeBytes: file.size,
+    };
+  }
+
+  if (file.size > 250 * 1024) {
+    throw new Error('PDF exceeds 250 KB inline fallback limit when cloud storage is offline. Please upload an image or a smaller PDF.');
+  }
+  const dataUrl = await readFileAsDataUrl(file);
+  return {
+    url: dataUrl,
+    fileName: file.name,
+    fileType: file.type,
+    sizeBytes: file.size,
+  };
+};
+
 // Google login popup helper
 export const signInWithGoogle = async () => {
   if (!isConfigValid || !auth) {

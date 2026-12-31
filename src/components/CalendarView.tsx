@@ -124,7 +124,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
         <div>
           <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-purple-50 text-purple-600 font-bold">
+            <span className="p-2 rounded-xl bg-blue-50 text-blue-600 font-bold">
               <CalendarIcon className="h-5 w-5" />
             </span>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight font-display">
@@ -138,7 +138,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
 
         <button
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm rounded-xl transition shadow-lg shadow-purple-500/20"
+          className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl transition shadow-lg shadow-blue-500/20"
         >
           <Plus className="h-4 w-4 stroke-[3]" />
           Add Schedule / Leave
@@ -213,7 +213,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
                   onClick={() => setSelectedDateStr(dateStr)}
                   className={`h-20 p-2 rounded-2xl border text-left cursor-pointer transition flex flex-col justify-between ${
                     isSelected
-                      ? 'border-purple-600 bg-purple-50/50 ring-2 ring-purple-600/20'
+                      ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/20'
                       : isToday
                       ? 'border-blue-300 bg-blue-50/30'
                       : 'border-slate-100 hover:border-slate-300 bg-white'
@@ -224,7 +224,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
                       isToday
                         ? 'bg-blue-600 text-white h-5 w-5 rounded-full flex items-center justify-center text-[10px]'
                         : isSelected
-                        ? 'text-purple-900'
+                        ? 'text-blue-900'
                         : 'text-slate-700'
                     }`}>
                       {dayNum}
@@ -253,7 +253,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
                         className={`text-[9px] font-bold truncate px-1.5 py-0.5 rounded-md ${
                           c.type === 'employee_leave'
                             ? 'bg-rose-100 text-rose-800'
-                            : 'bg-purple-100 text-purple-800'
+                            : 'bg-blue-100 text-blue-800'
                         }`}
                       >
                         {c.title}
@@ -293,7 +293,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
                 <p className="text-xs font-semibold">No bookings or leaves scheduled for this date.</p>
                 <button
                   onClick={() => setIsModalOpen(true)}
-                  className="mt-3 text-xs font-bold text-purple-600 hover:underline"
+                  className="mt-3 text-xs font-bold text-blue-600 hover:underline"
                 >
                   + Add Leave / Custom Event
                 </button>
@@ -324,7 +324,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
                     )}
 
                     {b.assignment?.teamName && (
-                      <div className="mt-2 text-[11px] text-purple-700 font-semibold bg-purple-50 p-2 rounded-xl">
+                      <div className="mt-2 text-[11px] text-blue-700 font-semibold bg-blue-50 p-2 rounded-xl">
                         Assigned Team: <strong>{b.assignment.teamName}</strong>
                       </div>
                     )}
@@ -338,14 +338,14 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
                     className={`p-4 rounded-2xl border space-y-2 relative group ${
                       c.type === 'employee_leave'
                         ? 'bg-rose-50/50 border-rose-200'
-                        : 'bg-purple-50/50 border-purple-200'
+                        : 'bg-blue-50/50 border-blue-200'
                     }`}
                   >
                     <div className="flex justify-between items-start">
                       <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
                         c.type === 'employee_leave'
                           ? 'bg-rose-100 text-rose-800'
-                          : 'bg-purple-100 text-purple-800'
+                          : 'bg-blue-100 text-blue-800'
                       }`}>
                         {c.type === 'employee_leave' ? 'Staff Leave' : 'Schedule Note'}
                       </span>
@@ -450,7 +450,7 @@ export default function CalendarView({ bookings, employees, teams, calendarItems
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-purple-600 text-white text-xs font-bold rounded-xl hover:bg-purple-700"
+                  className="px-5 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700"
                 >
                   {isSubmitting ? 'Saving...' : 'Save Entry'}
                 </button>

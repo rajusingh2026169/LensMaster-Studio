@@ -87,10 +87,10 @@ export const QUOTATION_STATUS_META: Record<NormalizedQuotationStatus, QuotationS
   revised: {
     value: 'revised',
     label: 'Revised',
-    badgeBg: 'bg-violet-50',
-    badgeText: 'text-violet-700',
-    badgeBorder: 'border-violet-200',
-    dotColor: 'bg-violet-500',
+    badgeBg: 'bg-blue-50',
+    badgeText: 'text-blue-700',
+    badgeBorder: 'border-blue-200',
+    dotColor: 'bg-blue-500',
   },
   accepted: {
     value: 'accepted',
@@ -103,10 +103,10 @@ export const QUOTATION_STATUS_META: Record<NormalizedQuotationStatus, QuotationS
   booked: {
     value: 'booked',
     label: 'Booked',
-    badgeBg: 'bg-purple-50',
-    badgeText: 'text-purple-700',
-    badgeBorder: 'border-purple-200',
-    dotColor: 'bg-purple-500',
+    badgeBg: 'bg-blue-50',
+    badgeText: 'text-blue-700',
+    badgeBorder: 'border-blue-200',
+    dotColor: 'bg-blue-500',
   },
   rejected: {
     value: 'rejected',
@@ -119,10 +119,10 @@ export const QUOTATION_STATUS_META: Record<NormalizedQuotationStatus, QuotationS
   expired: {
     value: 'expired',
     label: 'Expired',
-    badgeBg: 'bg-orange-50',
-    badgeText: 'text-orange-700',
-    badgeBorder: 'border-orange-200',
-    dotColor: 'bg-orange-500',
+    badgeBg: 'bg-blue-50',
+    badgeText: 'text-blue-700',
+    badgeBorder: 'border-blue-200',
+    dotColor: 'bg-blue-500',
   },
 };
 

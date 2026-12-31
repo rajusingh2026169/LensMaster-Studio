@@ -362,7 +362,7 @@ export default function ServicesAndPackages({
           }}
           className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition ${
             activeSubTab === 'services'
-              ? 'bg-[#3f51b5] text-white shadow-sm'
+              ? 'bg-[#087BFF] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -384,7 +384,7 @@ export default function ServicesAndPackages({
           }}
           className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition ${
             activeSubTab === 'categories'
-              ? 'bg-[#3f51b5] text-white shadow-sm'
+              ? 'bg-[#087BFF] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -406,7 +406,7 @@ export default function ServicesAndPackages({
           }}
           className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg transition ${
             activeSubTab === 'packages'
-              ? 'bg-[#3f51b5] text-white shadow-sm'
+              ? 'bg-[#087BFF] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -431,7 +431,7 @@ export default function ServicesAndPackages({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <button
               onClick={openNewCategoryModal}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#3f51b5] hover:bg-[#324097] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#087BFF] hover:bg-[#0663D1] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" />
               <span>Add Service Group</span>
@@ -444,7 +444,7 @@ export default function ServicesAndPackages({
                 placeholder="Search Service Group..."
                 value={categorySearchTerm}
                 onChange={(e) => setCategorySearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
               />
             </div>
           </div>
@@ -473,7 +473,7 @@ export default function ServicesAndPackages({
                       <tr
                         key={cat.id}
                         className={`transition hover:bg-blue-50/40 ${
-                          idx % 2 === 1 ? 'bg-[#f8f9fa]' : 'bg-white'
+                          idx % 2 === 1 ? 'bg-[#F5F8FC]' : 'bg-white'
                         }`}
                       >
                         <td className="py-3 px-4 font-normal text-slate-600 border-r border-slate-200">
@@ -499,7 +499,7 @@ export default function ServicesAndPackages({
                             <button
                               onClick={() => openEditCategoryModal(cat, idx)}
                               title="Edit Group"
-                              className="p-1.5 bg-[#00bcd4] hover:bg-[#0097a7] text-white rounded transition shadow-xs active:scale-95"
+                              className="p-1.5 bg-[#0B2450] hover:bg-[#071B3A] text-white rounded transition shadow-xs active:scale-95"
                             >
                               <Edit2 className="h-4 w-4 stroke-[2]" />
                             </button>
@@ -560,7 +560,7 @@ export default function ServicesAndPackages({
                         value={serviceForm.serialNo}
                         onChange={(e) => setServiceForm({ ...serviceForm, serialNo: e.target.value })}
                         placeholder="000009"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                       />
                     </div>
 
@@ -578,7 +578,7 @@ export default function ServicesAndPackages({
                             categoryName: selected ? selected.name : '',
                           });
                         }}
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                       >
                         <option value="">--Select Service Group--</option>
                         {categories.map((cat) => (
@@ -599,7 +599,7 @@ export default function ServicesAndPackages({
                         value={serviceForm.sellingCost}
                         onChange={(e) => setServiceForm({ ...serviceForm, sellingCost: e.target.value })}
                         placeholder="Service Selling Cost"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                       />
                     </div>
                   </div>
@@ -616,7 +616,7 @@ export default function ServicesAndPackages({
                         value={serviceForm.name}
                         onChange={(e) => setServiceForm({ ...serviceForm, name: e.target.value })}
                         placeholder="Service Name"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                       />
                     </div>
 
@@ -630,7 +630,7 @@ export default function ServicesAndPackages({
                         value={serviceForm.investCost}
                         onChange={(e) => setServiceForm({ ...serviceForm, investCost: e.target.value })}
                         placeholder="Service Invest Cost"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                       />
                     </div>
 
@@ -644,7 +644,7 @@ export default function ServicesAndPackages({
                         value={serviceForm.taxRate}
                         onChange={(e) => setServiceForm({ ...serviceForm, taxRate: e.target.value })}
                         placeholder="Tax Rate"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                       />
                     </div>
                   </div>
@@ -654,7 +654,7 @@ export default function ServicesAndPackages({
                 <div className="pt-4 border-t border-slate-100 flex items-center gap-3">
                   <button
                     type="submit"
-                    className="px-6 py-2 bg-[#3f51b5] hover:bg-[#324097] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
+                    className="px-6 py-2 bg-[#087BFF] hover:bg-[#0663D1] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
                   >
                     Submit
                   </button>
@@ -675,7 +675,7 @@ export default function ServicesAndPackages({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <button
                   onClick={openNewServiceForm}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#3f51b5] hover:bg-[#324097] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#087BFF] hover:bg-[#0663D1] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Add Service</span>
@@ -688,7 +688,7 @@ export default function ServicesAndPackages({
                     placeholder="Search Services..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                    className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                   />
                 </div>
               </div>
@@ -722,7 +722,7 @@ export default function ServicesAndPackages({
                             <tr
                               key={srv.id}
                               className={`transition hover:bg-blue-50/40 ${
-                                idx % 2 === 1 ? 'bg-[#f8f9fa]' : 'bg-white'
+                                idx % 2 === 1 ? 'bg-[#F5F8FC]' : 'bg-white'
                               }`}
                             >
                               <td className="py-3 px-4 font-normal text-slate-600 border-r border-slate-200">
@@ -751,7 +751,7 @@ export default function ServicesAndPackages({
                                   <button
                                     onClick={() => openEditServiceForm(srv, idx)}
                                     title="Edit Service"
-                                    className="p-1.5 bg-[#00bcd4] hover:bg-[#0097a7] text-white rounded transition shadow-xs active:scale-95"
+                                    className="p-1.5 bg-[#0B2450] hover:bg-[#071B3A] text-white rounded transition shadow-xs active:scale-95"
                                   >
                                     <Edit2 className="h-4 w-4 stroke-[2]" />
                                   </button>
@@ -787,7 +787,7 @@ export default function ServicesAndPackages({
           <div className="flex items-center justify-between">
             <button
               onClick={openNewPackageModal}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#3f51b5] hover:bg-[#324097] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#087BFF] hover:bg-[#0663D1] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
             >
               <Plus className="h-4 w-4" />
               <span>Create Studio Package</span>
@@ -811,7 +811,7 @@ export default function ServicesAndPackages({
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => openEditPackageModal(pkg)}
-                          className="p-1.5 bg-[#00bcd4] text-white rounded hover:bg-[#0097a7] transition"
+                          className="p-1.5 bg-[#0B2450] text-white rounded hover:bg-[#071B3A] transition"
                         >
                           <Edit2 className="h-3.5 w-3.5" />
                         </button>
@@ -890,7 +890,7 @@ export default function ServicesAndPackages({
                   value={categoryForm.name}
                   onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
                   placeholder="e.g. Video, Photograph, Printing Press"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                 />
               </div>
 
@@ -906,7 +906,7 @@ export default function ServicesAndPackages({
                       status: e.target.value as 'Active' | 'Inactive',
                     })
                   }
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                 >
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
@@ -922,7 +922,7 @@ export default function ServicesAndPackages({
                   value={categoryForm.description}
                   onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })}
                   placeholder="Brief note about this group..."
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                 />
               </div>
 
@@ -936,7 +936,7 @@ export default function ServicesAndPackages({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 bg-[#3f51b5] hover:bg-[#324097] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
+                  className="px-6 py-2 bg-[#087BFF] hover:bg-[#0663D1] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
                 >
                   Submit
                 </button>
@@ -975,7 +975,7 @@ export default function ServicesAndPackages({
                   value={packageForm.packageName}
                   onChange={(e) => setPackageForm({ ...packageForm, packageName: e.target.value })}
                   placeholder="e.g. Grand Royal Wedding Combo"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                 />
               </div>
 
@@ -991,7 +991,7 @@ export default function ServicesAndPackages({
                     onChange={(e) =>
                       setPackageForm({ ...packageForm, packagePrice: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                   />
                 </div>
 
@@ -1005,7 +1005,7 @@ export default function ServicesAndPackages({
                     onChange={(e) =>
                       setPackageForm({ ...packageForm, discount: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                   />
                 </div>
               </div>
@@ -1019,7 +1019,7 @@ export default function ServicesAndPackages({
                   value={packageForm.description}
                   onChange={(e) => setPackageForm({ ...packageForm, description: e.target.value })}
                   placeholder="What is included in this package..."
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#3f51b5] focus:border-[#3f51b5]"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#087BFF] focus:border-[#087BFF]"
                 />
               </div>
 
@@ -1033,7 +1033,7 @@ export default function ServicesAndPackages({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 bg-[#3f51b5] hover:bg-[#324097] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
+                  className="px-6 py-2 bg-[#087BFF] hover:bg-[#0663D1] text-white font-medium text-sm rounded shadow-sm transition active:scale-[0.99]"
                 >
                   Submit
                 </button>

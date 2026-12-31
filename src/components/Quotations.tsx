@@ -1107,7 +1107,7 @@ export default function Quotations({
                         <h3 className="font-extrabold text-slate-900 text-sm">{b.customerName}</h3>
                         <p className="text-xs text-slate-500">{b.customerPhone}</p>
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-50 text-purple-700 border border-purple-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-50 text-blue-700 border border-blue-200">
                         {b.status.replace(/_/g, ' ')}
                       </span>
                     </div>

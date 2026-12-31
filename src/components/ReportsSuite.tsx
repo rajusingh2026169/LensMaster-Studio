@@ -561,10 +561,10 @@ export default function ReportsSuite({
               </p>
             </div>
 
-            <div className="p-5 bg-purple-50/50 rounded-xl border border-purple-200">
+            <div className="p-5 bg-blue-50/50 rounded-xl border border-blue-200">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-purple-700 uppercase">Printing Press & Production Sales</span>
-                <span className="px-2 py-0.5 bg-purple-100 text-purple-700 text-[10px] font-extrabold rounded">Press</span>
+                <span className="text-xs font-bold text-blue-700 uppercase">Printing Press & Production Sales</span>
+                <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-extrabold rounded">Press</span>
               </div>
               <p className="text-3xl font-black text-slate-900 mt-2">
                 ₹{bookings.filter(b => b.jobType === 'printing_press').reduce((sum, b) => sum + (b.totalAmount || 0), 0).toLocaleString('en-IN')}

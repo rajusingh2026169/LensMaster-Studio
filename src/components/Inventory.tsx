@@ -361,7 +361,7 @@ export default function Inventory({ inventory = [], studioProfile }: InventoryPr
           {viewMode === 'list' ? (
             <button
               onClick={handleOpenAddForm}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 active:scale-[0.98] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all duration-150"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#087BFF] to-[#0B2450] hover:from-[#0663D1] hover:to-[#071B3A] active:scale-[0.98] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all duration-150"
               id="add-item-btn"
             >
               <Plus className="h-4 w-4" />
@@ -452,7 +452,7 @@ export default function Inventory({ inventory = [], studioProfile }: InventoryPr
           className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden"
           id="inventory-form-container"
         >
-          <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950 p-5 text-white flex items-center justify-between">
+          <div className="bg-gradient-to-r from-[#071B3A] via-[#0B2450] to-[#071B3A] p-5 text-white flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300">
                 <Package className="h-5 w-5" />
@@ -708,7 +708,7 @@ export default function Inventory({ inventory = [], studioProfile }: InventoryPr
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-7 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-bold text-xs shadow-md hover:shadow-lg active:scale-95 transition flex items-center gap-2"
+                className="px-7 py-2.5 rounded-xl bg-gradient-to-r from-[#087BFF] to-[#0B2450] hover:from-[#0663D1] hover:to-[#071B3A] text-white font-bold text-xs shadow-md hover:shadow-lg active:scale-95 transition flex items-center gap-2"
                 id="save-item-btn"
               >
                 {isSubmitting ? (
@@ -954,7 +954,7 @@ export default function Inventory({ inventory = [], studioProfile }: InventoryPr
                                 setMovementQty('1');
                                 setMovementReason('Order Production');
                               }}
-                              className="px-2 py-1 rounded-lg bg-orange-50 text-orange-700 hover:bg-orange-600 hover:text-white border border-orange-200 transition font-bold text-[11px] flex items-center gap-0.5 active:scale-95"
+                              className="px-2 py-1 rounded-lg bg-[#EAF3FF] text-[#087BFF] hover:bg-[#087BFF] hover:text-white border border-[#B3D4FF] transition font-bold text-[11px] flex items-center gap-0.5 active:scale-95"
                               title="Stock Out (-)"
                             >
                               <ArrowDownRight className="h-3 w-3" /> Out
@@ -996,7 +996,7 @@ export default function Inventory({ inventory = [], studioProfile }: InventoryPr
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <div className={`p-2 rounded-xl ${stockMovementItem.mode === 'in' ? 'bg-emerald-50 text-emerald-600' : 'bg-orange-50 text-orange-600'}`}>
+                <div className={`p-2 rounded-xl ${stockMovementItem.mode === 'in' ? 'bg-emerald-50 text-emerald-600' : 'bg-[#EAF3FF] text-[#087BFF]'}`}>
                   {stockMovementItem.mode === 'in' ? <ArrowUpRight className="h-5 w-5" /> : <ArrowDownRight className="h-5 w-5" />}
                 </div>
                 <div>
@@ -1066,7 +1066,7 @@ export default function Inventory({ inventory = [], studioProfile }: InventoryPr
                 className={`px-5 py-2 rounded-xl text-white text-xs font-bold flex items-center gap-1.5 shadow ${
                   stockMovementItem.mode === 'in'
                     ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-orange-600 hover:bg-orange-700'
+                    : 'bg-[#087BFF] hover:bg-[#0663D1]'
                 }`}
               >
                 <CheckCircle2 className="h-4 w-4" />

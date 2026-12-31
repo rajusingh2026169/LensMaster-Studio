@@ -22,7 +22,7 @@ interface InquiryAnalyticsPanelProps {
   bookings?: Booking[];
 }
 
-const CHART_COLORS = ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b', '#0f172a'];
+const CHART_COLORS = ['#087BFF', '#0B2450', '#3D98FF', '#071B3A', '#60A5FA', '#1D4ED8', '#93C5FD', '#4A5B75'];
 
 export default function InquiryAnalyticsPanel({ inquiries, bookings = [] }: InquiryAnalyticsPanelProps) {
   const analytics = useMemo(() => computeInquiryAnalytics(inquiries, bookings), [inquiries, bookings]);
@@ -55,16 +55,16 @@ export default function InquiryAnalyticsPanel({ inquiries, bookings = [] }: Inqu
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-slate-500">Confirmed Bookings</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 text-[#0B2450]" />
           </div>
           <p className="text-2xl font-extrabold text-slate-900 tabular-nums">{analytics.confirmed}</p>
-          <p className="text-[11px] text-emerald-600 font-semibold mt-1">Converted leads</p>
+          <p className="text-[11px] text-[#0B2450] font-semibold mt-1">Converted leads</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-slate-500">Conversion Rate</span>
-            <TrendingUp className="h-4 w-4 text-indigo-600" />
+            <TrendingUp className="h-4 w-4 text-[#087BFF]" />
           </div>
           <p className="text-2xl font-extrabold text-slate-900 tabular-nums">{analytics.conversionRate}%</p>
           <p className="text-[11px] text-slate-500 mt-1">Inquiry to confirmed booking</p>
@@ -95,12 +95,12 @@ export default function InquiryAnalyticsPanel({ inquiries, bookings = [] }: Inqu
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={analytics.monthlyTrends}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
-                <Tooltip contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', fontSize: 12 }} />
-                <Line type="monotone" dataKey="inquiries" name="Inquiries" stroke="#2563eb" strokeWidth={2.5} dot={{ r: 3 }} />
-                <Line type="monotone" dataKey="confirmed" name="Confirmed" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E1EAF5" />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#718096' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#718096' }} />
+                <Tooltip contentStyle={{ borderRadius: 12, borderColor: '#E1EAF5', fontSize: 12, color: '#14233F' }} />
+                <Line type="monotone" dataKey="inquiries" name="Inquiries" stroke="#087BFF" strokeWidth={2.5} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="confirmed" name="Confirmed" stroke="#0B2450" strokeWidth={2.5} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -113,12 +113,12 @@ export default function InquiryAnalyticsPanel({ inquiries, bookings = [] }: Inqu
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={analytics.bySource}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
-                <Tooltip contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', fontSize: 12 }} />
-                <Bar dataKey="count" name="Total Leads" fill="#2563eb" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="confirmed" name="Confirmed" fill="#10b981" radius={[6, 6, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E1EAF5" />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#718096' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#718096' }} />
+                <Tooltip contentStyle={{ borderRadius: 12, borderColor: '#E1EAF5', fontSize: 12, color: '#14233F' }} />
+                <Bar dataKey="count" name="Total Leads" fill="#087BFF" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="confirmed" name="Confirmed" fill="#0B2450" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -145,7 +145,7 @@ export default function InquiryAnalyticsPanel({ inquiries, bookings = [] }: Inqu
                     <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', fontSize: 12 }} />
+                <Tooltip contentStyle={{ borderRadius: 12, borderColor: '#E1EAF5', fontSize: 12, color: '#14233F' }} />
               </PieChart>
             </ResponsiveContainer>
           </div>

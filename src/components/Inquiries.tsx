@@ -1322,7 +1322,7 @@ export default function Inquiries({
                                 type="button"
                                 onClick={() => handlePrint(inq)}
                                 title="Print"
-                                className="p-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 cursor-pointer"
+                                className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 cursor-pointer"
                               >
                                 <Printer className="h-3.5 w-3.5" />
                               </button>
@@ -1838,7 +1838,7 @@ export default function Inquiries({
               <button
                 type="button"
                 onClick={() => printElement('print-area', `Enquiry-${selectedForPrint.inquiryNumber}`)}
-                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Printer className="h-3.5 w-3.5" /> Print Now
               </button>
