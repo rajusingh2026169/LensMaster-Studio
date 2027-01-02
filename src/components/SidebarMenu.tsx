@@ -270,7 +270,7 @@ export default function SidebarMenu({
       {/* Soft White Left Sidebar with Midnight Blue Top Header Corner */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 bg-[#F5F8FC] border-r border-[#E1EAF5]
+          fixed inset-y-0 left-0 z-50 h-[100dvh] bg-[#F5F8FC] border-r border-[#E1EAF5]
           flex flex-col justify-between shrink-0 transition-all duration-200 ease-out md:sticky md:top-0 md:h-screen
           ${isCollapsed ? 'w-[74px]' : 'w-[264px]'}
           ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
@@ -348,7 +348,7 @@ export default function SidebarMenu({
           )}
 
           {/* Collapsible Menu Groups */}
-          <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-3 custom-scrollbar">
+          <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] px-3 py-3 space-y-3 custom-scrollbar">
             {menuGroups.map((group) => {
               const isOpen = openGroups[group.id] !== false;
 

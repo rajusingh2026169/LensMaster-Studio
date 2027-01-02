@@ -90,7 +90,8 @@
 
 html {
   background-color: var(--lm-soft-white);
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: auto;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -98,8 +99,9 @@ body {
   font-family: var(--font-sans);
   background-color: var(--lm-soft-white);
   color: var(--lm-text-primary);
-  overflow-x: hidden;
-  overscroll-behavior-y: contain;
+  overflow-x: clip;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
   -webkit-font-smoothing: antialiased;
 }
 

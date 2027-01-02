@@ -1222,7 +1222,7 @@ export default function App() {
     : studioDocMeta || null;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F5F8FC] flex antialiased text-[#14233F]">
+    <div className="min-h-screen overflow-x-clip bg-[#F5F8FC] flex antialiased text-[#14233F]">
       {/* Real-time New Inquiry In-App Alert */}
       {newInquiryAlert && (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 right-4 md:right-5 z-[70] max-w-sm w-[calc(100%-2rem)] bg-[#071B3A] text-white rounded-2xl shadow-2xl border border-[#087BFF]/40 p-4 flex items-start justify-between gap-3">

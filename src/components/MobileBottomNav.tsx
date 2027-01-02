@@ -292,7 +292,7 @@ export default function MobileBottomNav({
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-              className="relative bg-[#F5F8FC] rounded-t-3xl border-t border-[#E1EAF5] shadow-2xl max-h-[82vh] flex flex-col overflow-hidden"
+              className="relative bg-[#F5F8FC] rounded-t-3xl border-t border-[#E1EAF5] shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
             >
               {/* Drag Handle & Sheet Header */}
               <div className="bg-white px-4 pt-2.5 pb-3 border-b border-[#E1EAF5] shrink-0">
@@ -330,7 +330,7 @@ export default function MobileBottomNav({
               </div>
 
               {/* Scrollable Sheet Content */}
-              <div className="overflow-y-auto px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4">
                 <PWAInstallButton
                   variant="sheet-card"
                   onAfterAction={() => setMoreOpen(false)}
