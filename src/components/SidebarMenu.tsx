@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { ServiceCategory } from '../types';
 import defaultAppLogo from '../assets/logo.jpg';
+import MenuApkInstallButton from './MenuApkInstallButton';
 
 export interface SidebarMenuProps {
   activeTab?: string;
@@ -440,6 +441,11 @@ export default function SidebarMenu({
 
         {/* Bottom Collapse / Logout Footer */}
         <div className="p-3 border-t border-[#E1EAF5] space-y-1 shrink-0 bg-[#F5F8FC]">
+          <MenuApkInstallButton
+            onBeforeAction={() => {
+              if (setMobileMenuOpen) setMobileMenuOpen(false);
+            }}
+          />
           <button
             type="button"
             onClick={() => setIsCollapsed(!isCollapsed)}
