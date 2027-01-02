@@ -109,24 +109,46 @@ export function getSourceLabel(source?: InquirySource | string | null): string {
 
 export function parsePublicInquiryRoute(
   search: string,
-  pathname: string
+  pathname: string,
+  hash: string = ''
 ): { studioId: string; source: TrackableSource | 'direct' } | null {
   try {
-    const params = new URLSearchParams(search || '');
-    const queryStudioId = (params.get('inquiry') || '').trim();
-    const rawSource = (params.get('src') || params.get('source') || '').trim().toLowerCase();
     const validSources: TrackableSource[] = ['qr', 'instagram', 'whatsapp', 'facebook', 'website'];
-    const source: TrackableSource | 'direct' = validSources.includes(rawSource as TrackableSource)
-      ? (rawSource as TrackableSource)
-      : 'direct';
+    const resolveSource = (raw: string): TrackableSource | 'direct' => {
+      const normalized = normalizeInquirySource(raw);
+      return validSources.includes(normalized as TrackableSource)
+        ? (normalized as TrackableSource)
+        : 'direct';
+    };
+
+    const params = new URLSearchParams(search || '');
+    const queryStudioId = (params.get('inquiry') || params.get('studio') || '').trim();
+    const rawSource = (params.get('src') || params.get('source') || '').trim().toLowerCase();
 
     if (queryStudioId && /^[a-zA-Z0-9_-]{3,128}$/.test(queryStudioId)) {
-      return { studioId: queryStudioId, source };
+      return { studioId: queryStudioId, source: resolveSource(rawSource) };
     }
 
     const match = (pathname || '').match(/^\/inquiry\/([a-zA-Z0-9_-]{3,128})\/?$/);
     if (match && match[1]) {
-      return { studioId: match[1], source };
+      return { studioId: match[1], source: resolveSource(rawSource) };
+    }
+
+    if (hash) {
+      const cleanHash = hash.replace(/^#/, '');
+      const hashPathMatch = cleanHash.match(/^\/?inquiry\/([a-zA-Z0-9_-]{3,128})(?:\/|\?|$)/);
+      const hashQueryIndex = cleanHash.indexOf('?');
+      const hashParams = hashQueryIndex >= 0 ? new URLSearchParams(cleanHash.slice(hashQueryIndex + 1)) : new URLSearchParams(cleanHash.replace(/^\//, ''));
+      const hashSource = resolveSource((hashParams.get('src') || hashParams.get('source') || rawSource || '').trim().toLowerCase());
+
+      if (hashPathMatch && hashPathMatch[1]) {
+        return { studioId: hashPathMatch[1], source: hashSource };
+      }
+
+      const hashStudioId = (hashParams.get('inquiry') || hashParams.get('studio') || '').trim();
+      if (hashStudioId && /^[a-zA-Z0-9_-]{3,128}$/.test(hashStudioId)) {
+        return { studioId: hashStudioId, source: hashSource };
+      }
     }
   } catch {
     return null;
@@ -135,8 +157,8 @@ export function parsePublicInquiryRoute(
 }
 
 export function buildPublicInquiryUrl(origin: string, studioId: string, source?: TrackableSource): string {
-  const safeOrigin = (origin || 'https://lensmaster.studio').replace(/\/+$/, '');
-  const base = `${safeOrigin}/?inquiry=${encodeURIComponent(studioId)}`;
+  const safeOrigin = (origin || 'https://lensmaster.studio').trim().replace(/\/+$/, '');
+  const base = `${safeOrigin}/?inquiry=${encodeURIComponent((studioId || '').trim())}`;
   return source ? `${base}&src=${encodeURIComponent(source)}` : base;
 }
 

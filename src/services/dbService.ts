@@ -1842,7 +1842,7 @@ export const dbPublicCatalog = {
     }));
 
     const studioName = resolveStudioDisplayName(studioProfile) || 'Lens Master Studio';
-    const payload: PublicStudioCatalog = {
+    let payload: PublicStudioCatalog = {
       studioId,
       studioName,
       tagline: (studioProfile?.tagline || 'Photography, Cinematography & Printing Studio').toString().slice(0, 140),
@@ -1858,8 +1858,27 @@ export const dbPublicCatalog = {
       updatedAt: now,
     };
 
+    // Guard against Firestore's 1 MiB document size limit caused by many inline base64 cover photos
+    const cleanedPayload = cleanUndefined(payload);
+    if (JSON.stringify(cleanedPayload).length > 750000) {
+      payload = {
+        ...payload,
+        packages: publicPackages.map((pkg) => ({
+          ...pkg,
+          coverPhoto: pkg.coverPhoto && pkg.coverPhoto.startsWith('data:image/') ? undefined : pkg.coverPhoto,
+        })),
+      };
+    }
+    const finalPayload = cleanUndefined(payload);
+    if (JSON.stringify(finalPayload).length > 850000) {
+      finalPayload.logoUrl =
+        finalPayload.logoUrl && String(finalPayload.logoUrl).startsWith('data:image/')
+          ? undefined
+          : finalPayload.logoUrl;
+    }
+
     const docRef = doc(db, 'public_catalog', studioId);
-    await setDoc(docRef, cleanUndefined(payload));
+    await setDoc(docRef, cleanUndefined(finalPayload));
   },
 
   getPublic: async (studioId: string): Promise<PublicStudioCatalog | null> => {
@@ -1960,6 +1979,15 @@ export const dbPublicInquiries = {
         uploadedAt: a.uploadedAt || now,
       }));
 
+    // Normalize mobile number so it always satisfies firestore.rules ^[+0-9\s\-]{10,20}$
+    const normalizedMobile = input.mobileNumber
+      .trim()
+      .replace(/[^+0-9\s-]/g, '')
+      .replace(/(?!^)\+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 20);
+
     // Strict allowlisted keys matching firestore.rules isValidPublicInquiryCreate
     const docPayload: Record<string, any> = {
       id: newDocRef.id,
@@ -1967,7 +1995,7 @@ export const dbPublicInquiries = {
       inquiryNumber,
       inquiryDate,
       customerName: name.slice(0, 120),
-      mobileNumber: input.mobileNumber.trim().slice(0, 20),
+      mobileNumber: normalizedMobile.length >= 10 ? normalizedMobile : phoneCheck.digits.slice(0, 20),
       eventType: (input.eventType || input.eventCategory || 'Photography Inquiry').trim().slice(0, 120),
       eventDate: (input.eventDate || '').trim().slice(0, 20),
       source: safeSource,

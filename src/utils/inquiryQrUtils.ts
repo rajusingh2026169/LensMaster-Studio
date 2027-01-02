@@ -20,20 +20,20 @@ export const QR_STYLE_PRESETS: Record<InquiryQrStyle, QrStyleConfig> = {
   dots: {
     id: 'dots',
     label: 'Dots',
-    description: 'Modern circular dot matrix',
-    fg: '#111827',
-    fgSecondary: '#334155',
+    description: 'High-contrast rounded matrix',
+    fg: '#071B3A',
+    fgSecondary: '#071B3A',
     bg: '#ffffff',
-    finderOuter: '#0f172a',
-    finderInner: '#2563eb',
-    shape: 'dot',
-    posterAccent: '#2563eb',
-    posterHeaderBg: '#0f172a',
+    finderOuter: '#071B3A',
+    finderInner: '#071B3A',
+    shape: 'rounded',
+    posterAccent: '#087BFF',
+    posterHeaderBg: '#071B3A',
   },
   classic: {
     id: 'classic',
     label: 'Classic',
-    description: 'High-contrast print standard',
+    description: 'Maximum-contrast print standard',
     fg: '#000000',
     fgSecondary: '#000000',
     bg: '#ffffff',
@@ -46,12 +46,12 @@ export const QR_STYLE_PRESETS: Record<InquiryQrStyle, QrStyleConfig> = {
   sea_blue: {
     id: 'sea_blue',
     label: 'Sea Blue',
-    description: 'Editorial teal-ocean palette',
-    fg: '#0369a1',
-    fgSecondary: '#0284c7',
-    bg: '#f8fafc',
+    description: 'Deep navy-blue scannable palette',
+    fg: '#0c4a6e',
+    fgSecondary: '#0c4a6e',
+    bg: '#ffffff',
     finderOuter: '#0c4a6e',
-    finderInner: '#0ea5e9',
+    finderInner: '#0c4a6e',
     shape: 'rounded',
     posterAccent: '#0284c7',
     posterHeaderBg: '#0c4a6e',
@@ -59,12 +59,12 @@ export const QR_STYLE_PRESETS: Record<InquiryQrStyle, QrStyleConfig> = {
   royal_gold: {
     id: 'royal_gold',
     label: 'Royal Gold',
-    description: 'Wedding studio luxury gold',
-    fg: '#78350f',
-    fgSecondary: '#92400e',
-    bg: '#fffdf7',
+    description: 'Deep espresso-gold studio theme',
+    fg: '#451a03',
+    fgSecondary: '#451a03',
+    bg: '#ffffff',
     finderOuter: '#451a03',
-    finderInner: '#b45309',
+    finderInner: '#451a03',
     shape: 'rounded',
     posterAccent: '#b45309',
     posterHeaderBg: '#271408',
@@ -79,11 +79,13 @@ function isInFinderPattern(row: number, col: number, count: number): boolean {
 }
 
 /**
- * Generates a styled, scannable SVG string using Error Correction Level H.
+ * Generates a high-contrast, fast-scanning SVG using Error Correction Level M.
+ * Level M keeps URL QR matrices significantly less dense (larger modules) so
+ * phone cameras, Google Lens, WhatsApp, and payment apps lock on immediately.
  */
-export function generateStyledQrSvg(url: string, style: InquiryQrStyle = 'dots', size = 320): string {
-  const preset = QR_STYLE_PRESETS[style] || QR_STYLE_PRESETS.dots;
-  const qr = QRCode.create(url, { errorCorrectionLevel: 'H' });
+export function generateStyledQrSvg(url: string, style: InquiryQrStyle = 'dots', size = 360): string {
+  const preset = QR_STYLE_PRESETS[style] || QR_STYLE_PRESETS.classic;
+  const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
   const count = qr.modules.size;
   const margin = 4;
   const viewSize = count + margin * 2;
@@ -92,11 +94,12 @@ export function generateStyledQrSvg(url: string, style: InquiryQrStyle = 'dots',
   const drawFinder = (originX: number, originY: number) => {
     const x = originX + margin;
     const y = originY + margin;
-    const rxOuter = preset.shape === 'square' ? 0 : preset.shape === 'dot' ? 1.5 : 1;
-    const rxInner = preset.shape === 'square' ? 0 : preset.shape === 'dot' ? 0.9 : 0.6;
+    const rxOuter = preset.shape === 'square' ? 0 : 0.7;
+    const rxHole = preset.shape === 'square' ? 0 : 0.45;
+    const rxInner = preset.shape === 'square' ? 0 : 0.35;
     return `
       <rect x="${x}" y="${y}" width="7" height="7" rx="${rxOuter}" fill="${preset.finderOuter}" />
-      <rect x="${x + 1}" y="${y + 1}" width="5" height="5" rx="${rxOuter * 0.6}" fill="${preset.bg}" />
+      <rect x="${x + 1}" y="${y + 1}" width="5" height="5" rx="${rxHole}" fill="${preset.bg}" />
       <rect x="${x + 2}" y="${y + 2}" width="3" height="3" rx="${rxInner}" fill="${preset.finderInner}" />
     `;
   };
@@ -108,18 +111,18 @@ export function generateStyledQrSvg(url: string, style: InquiryQrStyle = 'dots',
       if (!data[row * count + col]) continue;
       const x = col + margin;
       const y = row + margin;
-      const fill = (row + col) % 7 === 0 ? preset.fgSecondary : preset.fg;
       if (preset.shape === 'dot') {
-        modulesSvg += `<circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.44" fill="${fill}" />`;
+        modulesSvg += `<circle cx="${x + 0.5}" cy="${y + 0.5}" r="0.48" fill="${preset.fg}" />`;
       } else if (preset.shape === 'rounded') {
-        modulesSvg += `<rect x="${x + 0.05}" y="${y + 0.05}" width="0.9" height="0.9" rx="0.24" fill="${fill}" />`;
+        modulesSvg += `<rect x="${x + 0.02}" y="${y + 0.02}" width="0.96" height="0.96" rx="0.22" fill="${preset.fg}" />`;
       } else {
-        modulesSvg += `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}" />`;
+        modulesSvg += `<rect x="${x}" y="${y}" width="1" height="1" fill="${preset.fg}" />`;
       }
     }
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${viewSize} ${viewSize}" role="img" aria-label="Studio Inquiry QR Code">
+  const shapeRendering = preset.shape === 'square' ? ' shape-rendering="crispEdges"' : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${viewSize} ${viewSize}"${shapeRendering} role="img" aria-label="Studio Inquiry QR Code">
     <rect width="${viewSize}" height="${viewSize}" fill="${preset.bg}" />
     ${drawFinder(0, 0)}
     ${drawFinder(count - 7, 0)}

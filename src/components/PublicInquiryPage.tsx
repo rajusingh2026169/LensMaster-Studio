@@ -107,6 +107,7 @@ export default function PublicInquiryPage({ studioId, source = 'direct' }: Publi
   const [catalog, setCatalog] = useState<PublicStudioCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   // Category & Package Selection State
   const [selectedCategory, setSelectedCategory] = useState<string>(DYNAMIC_SERVICE_CATEGORIES[0].label);
@@ -147,24 +148,34 @@ export default function PublicInquiryPage({ studioId, source = 'direct' }: Publi
   } | null>(null);
 
   useEffect(() => {
-    setLoading(true);
-    setLoadError(null);
-    const unsubscribe = dbPublicCatalog.subscribePublic(
-      studioId,
-      (data) => {
+    let active = true;
+    const loadCatalog = async () => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const data = await dbPublicCatalog.getPublic(studioId);
+        if (!active) return;
         setCatalog(data);
-        setLoading(false);
         if (!data) {
-          setLoadError('This studio inquiry page is not published yet. Please ask the studio to sync their inquiry catalog.');
+          setLoadError(
+            'This studio inquiry page is not published yet. Please ask the studio owner to open Enquiry → QR Code & Links and click Sync Catalog.'
+          );
         }
-      },
-      (err) => {
-        setLoading(false);
-        setLoadError(err?.message || 'Unable to load studio details right now.');
+      } catch (err: any) {
+        if (!active) return;
+        console.error('Public inquiry catalog load error:', err);
+        setLoadError(
+          err?.message || 'Unable to load studio details right now. Please check your internet connection and tap Retry.'
+        );
+      } finally {
+        if (active) setLoading(false);
       }
-    );
-    return () => unsubscribe();
-  }, [studioId]);
+    };
+    loadCatalog();
+    return () => {
+      active = false;
+    };
+  }, [studioId, retryTick]);
 
   const matchingPackages = useMemo(() => {
     if (!catalog) return [];
@@ -394,6 +405,13 @@ export default function PublicInquiryPage({ studioId, source = 'direct' }: Publi
           <p className="text-xs text-slate-400">
             Studio owners can publish this page from <strong>Enquiry → QR Code &amp; Links → Sync Catalog</strong>.
           </p>
+          <button
+            type="button"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#071B3A] hover:bg-[#0B2450] text-white text-xs font-semibold transition cursor-pointer"
+          >
+            Retry Loading
+          </button>
         </div>
       </div>
     );

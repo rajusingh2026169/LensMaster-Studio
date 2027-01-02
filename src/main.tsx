@@ -8,7 +8,7 @@ import './index.css';
 
 const publicInquiryRoute =
   typeof window !== 'undefined'
-    ? parsePublicInquiryRoute(window.location.search, window.location.pathname)
+    ? parsePublicInquiryRoute(window.location.search, window.location.pathname, window.location.hash)
     : null;
 
 createRoot(document.getElementById('root')!).render(
